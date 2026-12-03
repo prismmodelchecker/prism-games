@@ -176,7 +176,7 @@ public class CSGModelChecker extends ProbModelChecker
 			tsol[s] = target.get(s) ? 1.0 : 0.0;
 		}
 		try {
-			lp = LpSolve.makeLp(maxCols + 1, maxRows + 1);
+			lp = LpSolve.makeLp(maxCols + 1, (min1 ? maxCols : maxRows) + 1);
 			lp.setVerbose(LpSolve.CRITICAL);
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -497,7 +497,7 @@ public class CSGModelChecker extends ProbModelChecker
 		if (verbosity >= 1)
 			mainLog.println("\nStarting value iteration...");
 		try {
-			lp = LpSolve.makeLp(maxCols + 1, maxRows + 1);
+			lp = LpSolve.makeLp(maxCols + 1, (min ? maxCols : maxRows) + 1);
 			lp.setVerbose(LpSolve.CRITICAL);
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -586,7 +586,7 @@ public class CSGModelChecker extends ProbModelChecker
 
 		buildCoalitions(csg, coalition, min1);
 		try {
-			lp = LpSolve.makeLp(maxCols + 1, maxRows + 1);
+			lp = LpSolve.makeLp(maxCols + 1, (min1 ? maxCols : maxRows) + 1);
 			lp.setVerbose(LpSolve.IMPORTANT);
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -1092,7 +1092,7 @@ public class CSGModelChecker extends ProbModelChecker
 		if (verbosity >= 1)
 			mainLog.println("\nStarting value iteration...");
 		try {
-			lp = LpSolve.makeLp(maxCols + 1, maxRows + 1);
+			lp = LpSolve.makeLp(maxCols + 1, (min ? maxCols : maxRows) + 1);
 			lp.setVerbose(LpSolve.CRITICAL);
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -2389,13 +2389,12 @@ public class CSGModelChecker extends ProbModelChecker
 		int ncols = (min) ? mgame.size() : mgame.get(0).size(); // Number of columns
 		int[] vari = new int[nrows + 1]; // Indexes of variables, should be m + 1 for an m x n matrix
 		double[] row = new double[nrows + 1];
+		for (int col = lp.getNcolumns(); col < nrows + 1; col++) {
+			lp.addColumnex(0, new double[0], new int[0]);
+		}
 		lp.setColName(1, "v");
 		// Sets bounds for each p variable
 		for (int i = 2; i <= nrows + 1; i++) {
-			if (min)
-				lp.setColName(i, actions.get(1).get(i - 2));
-			else
-				lp.setColName(i, actions.get(0).get(i - 2));
 			lp.setBounds(i, 0, 1.0);
 		}
 		// Rewards mode
