@@ -1,0 +1,4 @@
+-dtmc -importmodel dice.all dice.prism.props
+-dtmc -importmodel dice.all dice.prism.props -ex -prop 1
+-dtmc -importmodel dice.all dice.prism.props -ex -prop 2
+

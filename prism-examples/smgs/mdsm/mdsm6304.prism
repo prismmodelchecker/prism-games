@@ -6,7 +6,7 @@
 // make a decision whether to execute their jobs modeled by non-determinism.
 // 
 // Model has to be built using PRISM preprocessor (http://www.prismmodelchecker.org/prismpp/)
-// using the following command: prismpp dsm_mdp-dtmc.pp <N> <D> <d> <L> <PS> > dsm_mdp-dtmc.pm, where 
+// using the following command: prismpp dsm_mdp-dtmc.pp <N> <D> <d> <L> <PS> > dsm_mdp-dtmc.prism, where 
 //
 // <N> - number of households
 // <D> - number of days

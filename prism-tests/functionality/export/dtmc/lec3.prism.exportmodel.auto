@@ -1,0 +1,25 @@
+# Export all model info
+
+-exportmodel lec3.prism.all -h
+-exportmodel lec3.prism.all -m
+-exportmodel lec3.prism.pexp -h
+-exportmodel lec3.prism.pexp -m
+
+# Export model info separately
+
+-exportmodel lec3.prism.tra
+-exportmodel lec3.prism.lab
+-exportmodel lec3.prism.sta
+-exportmodel lec3.prism.srew
+-exportmodel lec3.prism.trew
+
+# Export model info - explicit engine
+
+-exportmodel lec3.prism.all -ex
+
+-exportmodel lec3.prism.tra -ex
+-exportmodel lec3.prism.sta -ex
+-exportmodel lec3.prism.lab -ex
+-exportmodel lec3.prism.srew -ex
+-exportmodel lec3.prism.trew -ex
+-exportmodel lec3.prism.pexp -ex

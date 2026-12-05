@@ -1,0 +1,2 @@
+-exporttransdot dice.prism.dot -ex
+-exporttransdotstates dice.prism.sta.dot -ex

@@ -59,6 +59,9 @@ public class SettingTable extends JPanel implements ListSelectionListener, Table
 		//theTable.setCellSelectionEnabled(true);
 		theTable.getSelectionModel().addListSelectionListener(this);
 		theTable.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
+		// Since Java 25, the line above also marks the last column as being resized
+		// by the user, so every layout resets the column widths and stops cell editing
+		theTable.getTableHeader().setResizingColumn(null);
 		theCombo.setModel(theModel.getComboModel());
 		theCombo.addItemListener(this);
 		theTable.setSurrendersFocusOnKeystroke(true);
@@ -520,9 +523,11 @@ public class SettingTable extends JPanel implements ListSelectionListener, Table
 			}
 		}
 		
-		public boolean stopCellEditing() { 
-			fireEditingStopped(); 
-			return shouldRemove;
+		public boolean stopCellEditing() {
+			fireEditingStopped();
+			// Editing has stopped if the table removed the editor (see editingStopped);
+			// (shouldRemove has already been reset by then, so can't be used here)
+			return theTable.getCellEditor() == null;
 		}
 		
 		public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column)

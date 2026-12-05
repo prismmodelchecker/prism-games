@@ -1,0 +1,2 @@
+-exporttransdot cluster.prism.dot -ex
+-exporttransdotstates cluster.prism.sta.dot -ex

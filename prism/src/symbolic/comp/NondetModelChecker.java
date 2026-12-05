@@ -536,14 +536,19 @@ public class NondetModelChecker extends NonProbModelChecker
 		}
 
 		// Misc
-		// TODO: this is never set (and hasn't been since multi-objective model checking was added),
-		// so conflict handling (checkConflictsInObjectives, NondetMultiReach[Reward]1) is never enabled
 		int conflictformulae = 0;
 
 		// Extract information about the multi-objective query (bounds, formulas, rewards)
 		int numObjectives = exprs.size();
 		MultiObjQuery moQuery = new MultiObjQuery();
 		List<JDDNode> transRewardsList = new ArrayList<>();
+		// (the type checker also allows Boolean/Double operands that are not P or R operators)
+		for (Expression e : exprs) {
+			if (!(e instanceof ExpressionQuant)) {
+				JDD.Deref(statesOfInterest);
+				throw new PrismException("Multi-objective properties can only contain P and R operators");
+			}
+		}
 		for (int i = 0; i < numObjectives; i++) {
 			extractInfoFromMultiObjectiveOperand((ExpressionQuant) exprs.get(i), moQuery, transRewardsList, i);
 		}
@@ -556,6 +561,31 @@ public class NondetModelChecker extends NonProbModelChecker
 			throw e;
 		}
 		
+		// Conflict handling (checkConflictsInObjectives): several P objectives may each be satisfied
+		// by staying in some end component, but not together, so find the sets of objectives
+		// that can be satisfied together, and use them, rather than each objective's targets
+		// alone, to find the ways of staying forever. This is not needed unless at least two
+		// P objectives are not co-safe: an end component in the targets of a co-safe one
+		// satisfies it, whatever else it satisfies (its automaton has reached states from which
+		// every path is accepted). Nor is it done for step-bounded P objectives, whose targets
+		// are just states, so it is done only if there are none.
+		boolean stepBoundedProb = false;
+		int numNotCoSafe = 0;
+		for (int j = 0; j < moQuery.numProbObjectives(); j++) {
+			stepBoundedProb |= moQuery.getProbStepBound(j) != -1;
+			// (the automaton is for the negated formula if the objective is P_MIN/P_LE)
+			Expression ltl = moQuery.getPathFormula(moQuery.getOrigPositionProb(j));
+			if (Operator.isMinOrLe(moQuery.getProbOperator(j))) {
+				ltl = Expression.Not(Expression.Parenth(ltl.deepCopy()));
+			}
+			if (!Expression.isCoSafeLTLSyntactic(ltl, true)) {
+				numNotCoSafe++;
+			}
+		}
+		if (!stepBoundedProb && numNotCoSafe > 1) {
+			conflictformulae = moQuery.numProbObjectives();
+		}
+
 		// For LTL/multi-obj model checking routines
 		LTLModelChecker mcLtl = new LTLModelChecker(prism);
 		MultiObjModelChecker mcMo = new MultiObjModelChecker(prism);
@@ -650,6 +680,8 @@ public class NondetModelChecker extends NonProbModelChecker
 		List<JDDNode> candidateMECs = mcMo.computeCandidateMECs(modelProduct, mcLtl, allStatesNotL, allStatesInK, draDDRowVars, draDDColVars,
 				moQuery);
 		// Then find accepting ECs for each (probabilistic) objective
+		// (with conflict handling, which needs the per-pair BDDs afterwards, so set the count first)
+		instance.conflictCount = conflictformulae;
 		for (int i = 0; i < numObjectives; i++) {
 			if (moQuery.isProbabilityObjective(i)) {
 				mainLog.println("\nFinding accepting end components for " + moQuery.getPathFormula(i).toString() + "...");
@@ -662,7 +694,6 @@ public class NondetModelChecker extends NonProbModelChecker
 		}
 
 		// Check if there are conflicts in objectives
-		instance.conflictCount = conflictformulae;
 		if (instance.hasConflicts()) {
 			mcMo.checkConflictsInObjectives(modelProduct, mcLtl, instance, draDDRowVars, draDDColVars, statesNotL, statesInK);
 		}
@@ -684,6 +715,7 @@ public class NondetModelChecker extends NonProbModelChecker
 		Object value;
 		JDDNode origTrans = null;
 		JDDNode origTrans01 = null;
+		JDDNode statesForConstraintsCheck = null;
 		try {
 			// Remove choices from which some minimising reward objective would be infinite:
 			// first for the upper-bounded ones (R_LE) alone, which must be finite for the query
@@ -707,6 +739,9 @@ public class NondetModelChecker extends NonProbModelChecker
 				// (computeMultiObjective would deref the rewards, but is skipped here)
 				try {
 					value = resultForInfiniteMinRewards(moQuery, constraintsInfinite);
+					if (value instanceof Double && ((Double) value).isInfinite()) {
+						statesForConstraintsCheck = statesOfInterest.copy();
+					}
 				} finally {
 					for (JDDNode r : instance.rewards) {
 						JDD.Deref(r);
@@ -737,6 +772,11 @@ public class NondetModelChecker extends NonProbModelChecker
 					JDD.Deref(t);
 		}
 
+		// The minimised reward is infinite only if the query's other constraints can be met
+		if (statesForConstraintsCheck != null && !otherConstraintsFeasible(exprs, statesForConstraintsCheck)) {
+			value = Double.NaN;
+		}
+
 		if (value instanceof TileList) {
 			((TileList) value).setFormulas(exprs);
 			return new StateValuesVoid(value);
@@ -751,6 +791,33 @@ public class NondetModelChecker extends NonProbModelChecker
 		}
 		else throw new PrismException("Do not know how to treat the returned value " + value);
 			
+	}
+
+	/**
+	 * For a numerical multi-objective query whose minimised reward objective (R_MIN) is infinite
+	 * under every strategy, check whether its other objectives (all constraints) can be met,
+	 * by checking the query without the minimised objective.
+	 * <br>[ DEREFS: statesOfInterest ]
+	 */
+	private boolean otherConstraintsFeasible(List<Expression> exprs, JDDNode statesOfInterest) throws PrismException
+	{
+		List<Expression> constraints = new ArrayList<>();
+		for (Expression e : exprs) {
+			if (!(e instanceof ExpressionReward && ((ExpressionReward) e).getRelOp() == RelOp.MIN)) {
+				constraints.add(e);
+			}
+		}
+		if (constraints.isEmpty()) {
+			JDD.Deref(statesOfInterest);
+			return true;
+		}
+		mainLog.println("\nChecking whether the other constraints can be met...");
+		StateValues sv = checkExpressionMultiObjective(constraints, statesOfInterest);
+		try {
+			return ((StateValuesMTBDD) sv).getJDDNode().equals(JDD.ONE);
+		} finally {
+			sv.clear();
+		}
 	}
 
 	/**

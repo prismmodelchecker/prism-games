@@ -104,13 +104,18 @@ Version 1.0 (first released 18/10/2012)
 Below are the details of the changes in each new version of PRISM.
 
 -----------------------------------------------------------------------------
-Latest changes (up to 36cc54ec)
+Version 4.12 (first released 5/12/2026)
 -----------------------------------------------------------------------------
 
-* Strategy improvements
-  - better definition/resolution of undefined strategy choices
+* Multi-objective model checking
+  - explicit engine support for multi-objective MDP model checking
+  - fixes for overlapping probabilistic objectives
+
+* Strategies: better definition/resolution of undefined choices
 
 * User manual rewritten and moved into the source repository
+
+* Example models and properties now consistently named .prism and .props
 
 * Improvements to Nailgun mode (prism -ng, ngprism)
   - rewritten to work on recent JDKs, including 24+
@@ -118,8 +123,10 @@ Latest changes (up to 36cc54ec)
   - prism-auto uses a free port in case of clashes
 
 * Other improvements
+  - GUI fixes for running on Java 25
   - better import of models with rational values
   - faster model checking of imported POMDPs
+  - faster end component computation (explicit engine)
   - command-line runs exit about 1 second faster
   - various small parser fixes, especially in LTL formulas
 

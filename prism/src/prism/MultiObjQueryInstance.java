@@ -41,18 +41,17 @@ import automata.DA;
  * <p>Type parameters:
  * <ul>
  *   <li>{@code R} — per-reward-objective reward structure
- *       (e.g. {@code JDDNode} for the symbolic engine)
+ *       ({@code JDDNode} for the symbolic engine; {@code Rewards<Double>} for the explicit engine)
  *   <li>{@code T} — per-probability-objective accepting-EC target set
- *       (e.g. {@code JDDNode} for the symbolic engine)
+ *       ({@code JDDNode} for the symbolic engine; {@code BitSet} for the explicit engine)
  * </ul>
  *
  * <p>The instance is populated in two phases:
  * <ol>
  *   <li>Construction — {@link #moQuery}, {@link #dra} and {@link #rewards} are set once.
- *   <li>Build phase — {@link #targets} is filled by the model checker, then
- *       {@link #combinations}, {@link #combinationIDs} and {@link #conflictCount}
- *       would be set if probabilistic objectives had conflicting accepting states.
- *       Currently, conflict detection is never enabled (see {@link #conflictCount}).
+ *   <li>Build phase — {@link #conflictCount} and {@link #targets} are set by the model checker,
+ *       then, if there are conflicts to check for ({@link #hasConflicts()}), {@link #combinations}
+ *       and {@link #combinationIDs}, the end components satisfying several objectives together.
  * </ol>
  */
 public class MultiObjQueryInstance<R, T>
@@ -77,7 +76,7 @@ public class MultiObjQueryInstance<R, T>
 
 	/**
 	 * Combined-EC target sets when probabilistic objectives share accepting states;
-	 * null if {@link #conflictCount} &le; 1.
+	 * null (or empty) if {@link #conflictCount} &le; 1.
 	 */
 	public List<T> combinations;
 
@@ -88,8 +87,9 @@ public class MultiObjQueryInstance<R, T>
 	public List<Integer> combinationIDs;
 
 	/**
-	 * Number of probabilistic objectives with potentially conflicting accepting formulae.
-	 * Currently always zero, since nothing computes it, so {@link #hasConflicts()} is false.
+	 * Number of probabilistic objectives with potentially conflicting accepting formulae
+	 * (for the symbolic engine: the number of P objectives, or zero if any is step-bounded
+	 * or if at most one is not co-safe).
 	 */
 	public int conflictCount;
 

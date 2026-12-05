@@ -1,0 +1,33 @@
+# Export all model info in different formats
+
+-exportmodel dice.prism.all
+-exportmodel dice.prism.matlab.all:matlab
+-exportmodel dice.prism.rows.all:rows
+-exportmodel dice.prism.pexp
+
+# Export model info separately (for a few formats)
+
+-exportmodel dice.prism.tra
+-exportmodel dice.prism.lab
+-exportmodel dice.prism.sta
+-exportmodel dice.prism.srew
+-exportmodel dice.prism.trew
+
+# Export model info - explicit engine
+
+-exportmodel dice.prism.all:actions=false -ex
+-exportmodel dice.prism.tra:actions=false -ex
+-exportmodel dice.prism.sta -ex
+-exportmodel dice.prism.lab -ex
+-exportmodel dice.prism.srew -ex
+-exportmodel dice.prism.trew -ex
+-exportmodel dice.prism.pexp -ex
+
+# Export model info - exact
+
+-exportmodel dice.prism.exact.all -exact
+
+-exportmodel dice.prism.exact.tra -exact
+-exportmodel dice.prism.exact.srew -exact
+-exportmodel dice.prism.exact.trew -exact
+-exportmodel dice.prism.exact.pexp -exact
