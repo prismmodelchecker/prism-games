@@ -1,0 +1,14 @@
+// Path formulae that equilibria-based properties do not support
+// (G, W and R used to crash with a ClassCastException)
+
+// RESULT: Error:not supported
+<<p1:p2>>max=? (P[ G s1<5 ] + P[ F s2=1 ]);
+
+// RESULT: Error:not supported
+<<p1:p2>>max=? (P[ F s1=2 ] + P[ r2=0 W s2=2 ]);
+
+// RESULT: Error:not supported
+<<p1:p2>>max=? (P[ s1=5 R r1=0 ] + P[ F s2=1 ]);
+
+// RESULT: Error:not supported
+<<p1:p2>>max=? (P[ !(F s1=2) ] + P[ F s2=1 ]);

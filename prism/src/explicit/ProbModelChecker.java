@@ -807,8 +807,16 @@ public class ProbModelChecker extends NonProbModelChecker
 			expr1 = formulae.get(p);
 			if (expr1 instanceof ExpressionMultiNashProb) {
 				expr1 = ((ExpressionMultiNashProb) (expr1)).getExpression();
-				expr1 = Expression.convertSimplePathFormulaToCanonicalForm(expr1);
+				// G, W and R would be converted to negated formulas, which are not supported
 				if (expr1 instanceof ExpressionTemporal) {
+					int op = ((ExpressionTemporal) expr1).getOperator();
+					if (op == ExpressionTemporal.P_G || op == ExpressionTemporal.P_W || op == ExpressionTemporal.P_R)
+						throw new PrismNotSupportedException("The " + ((ExpressionTemporal) expr1).getOperatorSymbol() + " operator is not supported for equilibria-based properties");
+				}
+				expr1 = Expression.convertSimplePathFormulaToCanonicalForm(expr1);
+				if (!(expr1 instanceof ExpressionTemporal)) {
+					throw new PrismNotSupportedException("Only X, F and U path formulae are supported for equilibria-based properties");
+				} else {
 		 			ExpressionTemporal exprTemp = (ExpressionTemporal) expr1;
 		 			exprs.add(p, exprTemp);
 					switch (exprTemp.getOperator()) {
@@ -831,7 +839,7 @@ public class ProbModelChecker extends NonProbModelChecker
 								remain[p] = checkExpression(model, ((ExpressionTemporal) expr1).getOperand1(), null).getBitSet();
 							break;
 						default:
-							throw new PrismNotSupportedException("The reward operator " + exprTemp.getOperatorSymbol() + " is not yet supported for equilibria-based properties");
+							throw new PrismNotSupportedException("The " + exprTemp.getOperatorSymbol() + " operator is not yet supported for equilibria-based properties");
 					}
 				}
 				targets[p] = checkExpression(model, ((ExpressionTemporal) expr1).getOperand2(), null).getBitSet();
