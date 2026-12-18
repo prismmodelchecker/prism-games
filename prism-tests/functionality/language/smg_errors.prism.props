@@ -1,0 +1,6 @@
+// RESULT (CASE=1): 1
+// RESULT (CASE=2): Error:x,out of range
+// RESULT (CASE=3): Error:y,out of range
+// RESULT (CASE=4): Error:Global variable "g" is modified by both modules "M1" and "M2"
+// RESULT (CASE=5): Error:robabilities
+<<p1>> Pmax=? [ F g=1 ];

@@ -1,0 +1,36 @@
+// Errors in an SMG are reported if (and only if) they are in a reachable state,
+// including for actions that synchronise.
+// CASE=1: errors, but only in an unreachable state (so no error)
+// CASE=2: value out of range, for an independent command
+// CASE=3: value out of range, for a synchronising command
+// CASE=4: two modules assign the same global variable
+// CASE=5: probabilities do not sum to 1, for a command not belonging to any player
+
+smg
+
+player p1 M1, [a] endplayer
+player p2 M2, [b] endplayer
+
+const int CASE;
+
+global g : [0..1] init 0;
+
+module M1
+	x : [0..2] init 0;
+
+	[] x=0 -> (x'=1);
+	[] CASE=2 & x=1 -> (x'=x+2);
+	[a] CASE!=3 & x=1 -> (x'=0) & (g'=1);
+	[b] CASE=3 & x=1 -> true;
+	[] x=2 -> (x'=x+1);
+	[c] x=2 | (CASE=5 & x=0) -> 0.5:(x'=0);
+endmodule
+
+module M2
+	y : [0..1] init 0;
+
+	[a] true -> (y'=1);
+	[a] CASE=4 & x=1 -> (g'=0);
+	[b] true -> (y'=y+1);
+	[a] x=2 -> (g'=0);
+endmodule
