@@ -1,0 +1,36 @@
+// Global variables in a CSG can be modified by any module but, for each joint action,
+// by the commands of at most one module.
+// CASE=1: modified by different players, but not for the same joint action (so no error)
+// CASE=2: modified by two players for the same joint action
+// CASE=3: modified by a player and an independent module for the same joint action
+
+csg
+
+player p1 M1 endplayer
+player p2 M2 endplayer
+
+const int CASE;
+
+global g : [0..3] init 0;
+
+module M1
+	x : [0..1] init 0;
+
+	[a1] x=0 -> (x'=1) & (g'=1);
+	[a2] x=0 -> (x'=1);
+endmodule
+
+module M2
+	y : [0..1] init 0;
+
+	[b1] y=0 -> (y'=1);
+	[b2,a2] y=0 -> (y'=1) & (g'=2);
+	[b2,a1] CASE!=2 & y=0 -> (y'=1);
+	[b2,a1] CASE=2 & y=0 -> (y'=1) & (g'=2);
+endmodule
+
+module M3
+	z : [0..1] init 0;
+
+	[a1,b1] CASE=3 -> (g'=3);
+endmodule

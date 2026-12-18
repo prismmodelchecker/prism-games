@@ -622,6 +622,7 @@ public class Updater<Value> extends PrismComponent
 			Arrays.fill(actions, -1);
 			chfl = null;
 			jointUpdates = new ArrayList<>();
+			Map<Integer, Integer> globalsAssignedBy = new HashMap<>();
 			//System.out.println("\n-- prod");
 			//System.out.println(prod);
 			for (m = 0; m < numModules; m++) {
@@ -636,6 +637,7 @@ public class Updater<Value> extends PrismComponent
 					if (expansions.get(m).get(i).contains(prod)) {
 						if (!msynch[m]) {
 							//System.out.println("## selected " + i);
+							checkNoGlobalConflictsCSG(m, ups, globalsAssignedBy, prod, state);
 							if (chfl == null) {
 								chfl = processUpdatesAndCreateNewChoice(nchs, ups, state);
 								nchs++;
@@ -748,6 +750,32 @@ public class Updater<Value> extends PrismComponent
 		}
 	}
 	
+	/**
+	 * Version of {@link #checkNoGlobalConflicts} for CSGs: check that the command of module {@code m}
+	 * chosen for the joint action {@code prod} does not assign a global variable that is also assigned
+	 * by the command chosen for another module.
+	 * @param ups The update of the command
+	 * @param globalsAssignedBy The module assigning each global variable, for the commands checked so far (updated)
+	 * @param prod The (1-indexed) actions in the joint action
+	 */
+	private void checkNoGlobalConflictsCSG(int m, FactoredUpdate ups, Map<Integer, Integer> globalsAssignedBy, BitSet prod, State state) throws PrismLangException
+	{
+		BitSet assigned = ups.getRoot().getAssigned();
+		for (int v = globalVars.nextSetBit(0); v >= 0; v = globalVars.nextSetBit(v + 1)) {
+			if (!assigned.get(v)) {
+				continue;
+			}
+			Integer m2 = globalsAssignedBy.putIfAbsent(v, m);
+			if (m2 != null) {
+				List<String> actions = new ArrayList<>();
+				prod.stream().forEach(a -> actions.add(synchs.get(a - 1)));
+				String s = "Global variable \"" + varList.getName(v) + "\" is modified by both modules \"" + modulesFile.getModuleName(m2) + "\" and \"" + modulesFile.getModuleName(m) + "\"";
+				s += " for joint action [" + String.join(",", actions) + "] in state " + state.toString(modulesFile);
+				throw new PrismLangException(s, ups.getCommand());
+			}
+		}
+	}
+
 	/**
 	 * Determine the enabled updates for the 'm'th module from (global) state 'state'.
 	 * Update information in updateLists, enabledSynchs and enabledModules.
