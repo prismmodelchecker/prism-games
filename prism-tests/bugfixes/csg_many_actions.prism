@@ -1,0 +1,57 @@
+// CSG with more than 127 actions, where the command for a joint action [a1,b1]
+// takes priority over the one for [a1]. This used to be reported as an error
+// ("multiple active commands for action 'a1'"), because action indices were
+// compared as Integer objects, and Java only caches those up to 127.
+
+csg
+
+player p1 M1 endplayer
+player p2 M2 endplayer
+
+module M1
+
+	x : [0..3];
+
+	// Never enabled: just to use up action indices
+	[d1] false -> true; [d2] false -> true; [d3] false -> true; [d4] false -> true; [d5] false -> true;
+	[d6] false -> true; [d7] false -> true; [d8] false -> true; [d9] false -> true; [d10] false -> true;
+	[d11] false -> true; [d12] false -> true; [d13] false -> true; [d14] false -> true; [d15] false -> true;
+	[d16] false -> true; [d17] false -> true; [d18] false -> true; [d19] false -> true; [d20] false -> true;
+	[d21] false -> true; [d22] false -> true; [d23] false -> true; [d24] false -> true; [d25] false -> true;
+	[d26] false -> true; [d27] false -> true; [d28] false -> true; [d29] false -> true; [d30] false -> true;
+	[d31] false -> true; [d32] false -> true; [d33] false -> true; [d34] false -> true; [d35] false -> true;
+	[d36] false -> true; [d37] false -> true; [d38] false -> true; [d39] false -> true; [d40] false -> true;
+	[d41] false -> true; [d42] false -> true; [d43] false -> true; [d44] false -> true; [d45] false -> true;
+	[d46] false -> true; [d47] false -> true; [d48] false -> true; [d49] false -> true; [d50] false -> true;
+	[d51] false -> true; [d52] false -> true; [d53] false -> true; [d54] false -> true; [d55] false -> true;
+	[d56] false -> true; [d57] false -> true; [d58] false -> true; [d59] false -> true; [d60] false -> true;
+	[d61] false -> true; [d62] false -> true; [d63] false -> true; [d64] false -> true; [d65] false -> true;
+	[d66] false -> true; [d67] false -> true; [d68] false -> true; [d69] false -> true; [d70] false -> true;
+	[d71] false -> true; [d72] false -> true; [d73] false -> true; [d74] false -> true; [d75] false -> true;
+	[d76] false -> true; [d77] false -> true; [d78] false -> true; [d79] false -> true; [d80] false -> true;
+	[d81] false -> true; [d82] false -> true; [d83] false -> true; [d84] false -> true; [d85] false -> true;
+	[d86] false -> true; [d87] false -> true; [d88] false -> true; [d89] false -> true; [d90] false -> true;
+	[d91] false -> true; [d92] false -> true; [d93] false -> true; [d94] false -> true; [d95] false -> true;
+	[d96] false -> true; [d97] false -> true; [d98] false -> true; [d99] false -> true; [d100] false -> true;
+	[d101] false -> true; [d102] false -> true; [d103] false -> true; [d104] false -> true; [d105] false -> true;
+	[d106] false -> true; [d107] false -> true; [d108] false -> true; [d109] false -> true; [d110] false -> true;
+	[d111] false -> true; [d112] false -> true; [d113] false -> true; [d114] false -> true; [d115] false -> true;
+	[d116] false -> true; [d117] false -> true; [d118] false -> true; [d119] false -> true; [d120] false -> true;
+	[d121] false -> true; [d122] false -> true; [d123] false -> true; [d124] false -> true; [d125] false -> true;
+	[d126] false -> true; [d127] false -> true; [d128] false -> true; [d129] false -> true; [d130] false -> true;
+	[d131] false -> true; [d132] false -> true; [d133] false -> true; [d134] false -> true; [d135] false -> true;
+	[d136] false -> true; [d137] false -> true; [d138] false -> true; [d139] false -> true; [d140] false -> true;
+
+	[a1] x=0 -> (x'=1);
+	[a1,b1] x=0 -> (x'=2);
+
+endmodule
+
+module M2
+
+	y : [0..2];
+
+	[b1] y=0 -> (y'=1);
+	[b2] y=0 -> (y'=2);
+
+endmodule

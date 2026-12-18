@@ -1,0 +1,13 @@
+// [a1,b1] is used when player 2 picks b1, and [a1] when it picks b2
+
+// RESULT: 1.0
+<<p2>> Pmax=? [ F x=2 ];
+
+// RESULT: 1.0
+<<p2>> Pmax=? [ F x=1 ];
+
+// RESULT: 0.0
+<<p1>> Pmax=? [ F x=2 ];
+
+// RESULT: 0.0
+<<p2>> Pmax=? [ F (x=1&y=1)|(x=2&y=2) ];
