@@ -539,6 +539,10 @@ public class PrismParser
 						if (t2.kind == REG_IDENT && t3.kind == DQUOTE && nextToken(t3).kind == COLON) return null;
 					}
 					break;
+				case DLT: case DLBRACKET:
+					// Skip the list of coalitions in <<...>> or [[...]] (separated by colons)
+					while (isCoalitionListToken(nextToken(t).kind)) t = nextToken(t);
+					break;
 				case QMARK:
 					qmarks++;
 					break;
@@ -555,6 +559,14 @@ public class PrismParser
 				}
 			}
 		}
+	}
+
+	/**
+	 * Can a token of this kind appear in a list of coalitions (as in &lt;&lt;p1,p2:p3&gt;&gt;)?
+	 */
+	private static boolean isCoalitionListToken(int kind)
+	{
+		return kind == REG_IDENT || kind == REG_INT || kind == TIMES || kind == COMMA || kind == COLON;
 	}
 
 	/**
