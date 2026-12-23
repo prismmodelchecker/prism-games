@@ -65,10 +65,13 @@ However, the reward structures for PTAs are restricted to only include state and
 Formally, the class of PTAs with this kind of reward structure is sometimes called *linearly priced PTAs* (see e.g. [[KNPS06](../Reference/References.md#KNPS06)]).
 
 **Restrictions:**
-Expressions in PTA models that include reference to clocks, whether in guards or invariants, must satisfy certain conditions to facilitate model checking. In particular, references to clocks must appear as conjunctions of *simple clock constraints*, i.e., conjunctions of expressions of the form `x~c` or `x~y` where `x` and `y` are clocks, `c` is an integer-valued expression and `~` is one of `<`, `<=`, `>=`, `>` or `=`.
+Expressions in PTA models that include reference to clocks, whether in guards or invariants, must satisfy certain conditions to facilitate model checking.
+In particular, in each location, a guard or invariant must reduce to a conjunction of *clock constraints* of the form `x~c` or `x~y`,
+where `x` and `y` are clocks, `c` is an integer-valued expression and `~` is one of `<`, `<=`, `>=`, `>` or `=`.
 Clock resets must set a clock to a non-negative integer value that is constant,
 such as `(x'=0)` or `(x'=K)` for an integer constant `K`:
 it cannot depend on the values of other variables or clocks.
+The [syntax reference](../Reference/PRISMLanguageSyntax.md#clocks) gives the precise rules.
 
 PRISM makes several assumptions about PTAs, regardless of the engine used.
 
@@ -135,9 +138,20 @@ For the digital clocks engine:
 - Until (`U`) formulas are also allowed in the `P` operator, in addition to reachability (`F`) formulas.
 - Properties can refer to clock variables, so `target` is not restricted as above.
 - Arithmetic expressions in properties, such as `1 - Pmin=? [ F target ]`, are allowed.
-- Clock constraints in both models and properties
-  cannot use **strict** comparison operators
+- Clock constraints in models cannot use **strict** comparison operators
   (e.g., `x<=5` is allowed, but `x<5` is not).
+  This includes constraints that are only strict because they are negated,
+  such as `!(x>=5)` or `x>=5 => s=1`, and the use of `!=`, as in `x!=5`.
+  Other Boolean combinations are allowed, e.g., `x<=1 | x>=2` in a guard,
+  but an invariant cannot be one that might be false only between two integer time points, as that one might.
+- Similarly, properties are only allowed if restricting time to integer values cannot change their result:
+  for example, `Pmax=? [ F x>=5 ]` and `Pmin=? [ F<=5 target ]` can be used,
+  but `Pmax=? [ F x<5 ]`, `Pmin=? [ F x>=5 ]` and `Pmax=? [ F<5 target ]` give an error.
+- In both models and properties, clocks can only be compared directly to integer expressions,
+  not used within other expressions, such as `max(x,2)<=5`.
 - In both models and properties, **diagonal** clock constraints are not allowed,
   i.e., those containing references to two clocks, such as `x<=y`.
+- For POPTAs, observables can be clocks, but cannot be defined by expressions that refer to them.
+- For POPTAs, clocks can only be reset to 0. Results are also only guaranteed to be correct
+  if clocks are never reset when they are already 0; this is not checked.
 

@@ -44,6 +44,7 @@ public class ModulesFileSemanticCheck extends SemanticCheck
 	//private Module inModule = null;
 	private Expression inInvariant = null;
 	private Expression inGuard = null;
+	private LabelList inLabels = null;
 	private ASTElement inObservable = null;
 	//private Update inUpdate = null;
 
@@ -88,6 +89,15 @@ public class ModulesFileSemanticCheck extends SemanticCheck
 				}
 			}
 		}
+	}
+
+	public Object visit(LabelList e) throws PrismLangException
+	{
+		// Override this so we can keep track of when we are in a label definition
+		inLabels = e;
+		super.visit(e);
+		inLabels = null;
+		return null;
 	}
 
 	public Object visit(SystemReference e) throws PrismLangException
@@ -360,7 +370,7 @@ public class ModulesFileSemanticCheck extends SemanticCheck
 		// Clock references, in models, can only appear in certain places
 		// (Note: type checking has not been done, but we know types for ExpressionVars)
 		if (e.getType() instanceof TypeClock) {
-			if (inInvariant == null && inGuard == null && inObservable == null) {
+			if (inInvariant == null && inGuard == null && inObservable == null && inLabels == null) {
 				throw new PrismLangException("Reference to a clock variable cannot appear here", e);
 			}
 		}

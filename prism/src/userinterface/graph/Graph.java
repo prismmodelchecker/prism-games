@@ -83,6 +83,7 @@ import org.jfree.chart.annotations.XYPointerAnnotation;
 import org.jfree.chart.annotations.XYPolygonAnnotation;
 
 import net.sf.epsgraphics.*;
+import parser.Values;
 import prism.*;
 import userinterface.GUIPlugin;
 import settings.*;
@@ -681,10 +682,15 @@ public class Graph extends ChartPanel implements SettingOwner, EntityResolver, O
 		// if possible, try to match the old grapher
 		if (r instanceof XYLineAndShapeRenderer) {
 			XYLineAndShapeRenderer renderer = (XYLineAndShapeRenderer) r;
-				renderer.setBaseShapesVisible(true);
-				renderer.setBaseShapesFilled(true);
-				renderer.setAutoPopulateSeriesPaint(true);
-				renderer.setAutoPopulateSeriesShape(true);
+			renderer.setBaseShapesVisible(true);
+			renderer.setBaseShapesFilled(true);
+			renderer.setDrawSeriesLineAsPath(true);
+			renderer.setAutoPopulateSeriesPaint(true);
+			renderer.setAutoPopulateSeriesShape(true);
+			// Show values as for results elsewhere (the JFreeChart default rounds to 3 decimal places)
+			renderer.setBaseToolTipGenerator((dataset, series, item) ->
+				dataset.getSeriesKey(series) + ": (" + Values.valToString(dataset.getXValue(series, item))
+				+ ", " + Values.valToString(dataset.getYValue(series, item)) + ")");
 		}
 
 		plot.setDrawingSupplier(new DefaultDrawingSupplier(SeriesSettings.DEFAULT_PAINTS, DefaultDrawingSupplier.DEFAULT_OUTLINE_PAINT_SEQUENCE,
