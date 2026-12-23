@@ -35,6 +35,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import parser.EvaluateContext;
 import parser.EvaluateContextState;
@@ -518,6 +519,7 @@ public class Updater<Value> extends PrismComponent
 		ChoiceListFlexi<Value> chfl;
 		Command cmd1, cmd2;
 		FactoredUpdate ups; // (temp) used to store updates at different points
+		List<FactoredUpdate> jointUpdates; // (temp) used to store the updates for a joint action
 		String warning, missing;
 		int[] actions; // (temp) used to store ordered indexes at different points
 		int cidx, i, id, j, m, n, nchs, p;
@@ -607,6 +609,7 @@ public class Updater<Value> extends PrismComponent
 			actions = new int[numPlayers];
 			Arrays.fill(actions, -1);
 			chfl = null;
+			jointUpdates = new ArrayList<>();
 			//System.out.println("\n-- prod");
 			//System.out.println(prod);
 			for (m = 0; m < numModules; m++) {
@@ -627,6 +630,7 @@ public class Updater<Value> extends PrismComponent
 							}
 							else
 								processUpdatesAndAddToProduct(ups, state, chfl);
+							jointUpdates.add(ups);
 							msynch[m] = true;
 						}
 						else {
@@ -638,6 +642,7 @@ public class Updater<Value> extends PrismComponent
 					}
 				}
 			}
+			checkNoCyclesForJointAction(jointUpdates, prod, state);
 			for (i = prod.nextSetBit(0); i >= 0; i = prod.nextSetBit(i + 1)) {
 				actions[actionIndexPlayerMap.get(i)] = i;
 			}
@@ -758,6 +763,21 @@ public class Updater<Value> extends PrismComponent
 		}
 		if (updates.size() > 1) {
 			checkNoCycles(updates, new ArrayList<>(), i, state);
+		}
+	}
+
+	/**
+	 * Check that the updates of the commands for a joint action of a CSG
+	 * have no cyclic dependency between them, through primed variables.
+	 * @param updates Update of each module that takes part
+	 * @param prod Indices of the actions
+	 */
+	private void checkNoCyclesForJointAction(List<FactoredUpdate> updates, BitSet prod, State state) throws PrismLangException
+	{
+		Expression primedVar = updates.size() > 1 ? FactoredUpdate.findCycle(updates) : null;
+		if (primedVar != null) {
+			String actions = prod.stream().mapToObj(i -> modulesFile.getSynch(i - 1)).collect(Collectors.joining(","));
+			throw new PrismLangException("Cyclic dependency between primed variables in updates of commands for joint action [" + actions + "] in state " + state.toString(modulesFile), primedVar);
 		}
 	}
 

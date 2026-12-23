@@ -1,0 +1,37 @@
+// Primed variables that refer to each other in the commands of a joint action:
+// an error if there is a cycle, treating the update of each command as a whole.
+// CASE=1: x' and y' depend on each other
+// CASE=2: a cycle only between different terms of a weighted sum
+// CASE=3: as CASE=1, but the two commands are never enabled together
+// CASE=4: no cycle (z' depends on y', which depends on x')
+
+csg
+
+const int CASE;
+
+player p1 M endplayer
+player p2 N endplayer
+
+module M
+	x : [0..3] init 0;
+	z : [0..3] init 0;
+
+	[a] CASE=1 & x=0 -> (x'=y');
+	[a] CASE=2 & x=0 -> 0.5:(x'=1)&(z'=y') + 0.5:(x'=2);
+	[a] CASE=3 & x=0 -> (x'=1);
+	[a] CASE=3 & x=1 -> (x'=y');
+	[a] CASE=4 & x=0 -> 0.5:(x'=1) + 0.5:(x'=2);
+	[a] CASE=4 & x>0 & x<3 -> (x'=3)&(z'=y');
+	[a] x=3 -> true;
+endmodule
+
+module N
+	y : [0..3] init 0;
+
+	[b] CASE<=2 & x=0 -> (y'=x');
+	[b] CASE=3 & x=0 -> (y'=x');
+	[b] CASE=3 & x=1 -> (y'=3);
+	[b] CASE=4 & x=0 -> (y'=x');
+	[b] CASE=4 & x>0 & x<3 -> (y'=y);
+	[b] x=3 -> true;
+endmodule
