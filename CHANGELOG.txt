@@ -2,6 +2,34 @@ The top of this file details the changes in new public versions of PRISM-games.
 The CHANGELOG for PRISM itself, on which this is based, is appended below.
 
 -----------------------------------------------------------------------------
+Version 3.3 (first released 24/12/2026)
+-----------------------------------------------------------------------------
+
+* Discounted rewards for SMGs, e.g. <<p1>> Rmax=? [ C{discount=0.9} ]
+  - supported for F, C and C<=k; replaces the old R{"r",disc=d} syntax
+
+* Strategy generation improvements
+  - choice of which players to export a strategy for
+    (-exportstrat <file>:players=coalition/opponents/all)
+  - various CSG strategy fixes  
+
+* Model checking improvements
+  - improved value iteration for SMG expected rewards
+  - Gauss-Seidel now also used for SMG rewards
+  - faster construction of linear programs for CSG zero-sum properties
+  - various SMG/CSG computation fixes
+  - -exportiterations supported
+
+* Merged latest changes from PRISM (up to v4.12, plus later fixes)
+  - extended reward properties, .pexp model import/export, new user manual,
+    Nailgun and GUI fixes for recent JDKs: see 4.11 and 4.12 below
+  - digital clocks (PTAs): several fixes for incorrect results; strict time
+    bounds and other unsupported uses of clocks are now reported as errors
+  - more consistent evaluation of expressions across engines, e.g. for
+    NaN/infinite values and integer overflow
+  - various other bug fixes, including in the GUI
+
+-----------------------------------------------------------------------------
 Version 3.2.4 (first released 10/4/2026)
 -----------------------------------------------------------------------------
 
