@@ -1,0 +1,8 @@
+// RESULT: 1
+<<P1>> Pmax=? [ F s2=3 ];
+
+// RESULT: 0
+<<P1>> Pmin=? [ F s2=3 ];
+
+// RESULT: 0
+<<P2>> Pmax=? [ F s2=3 ];
