@@ -46,8 +46,8 @@ public class Command extends ASTElement
 	private ArrayList<Integer> synchIndices;
 	// Guard
 	private Expression guard;
-	// List of updates
-	private Updates updates;
+	// Update (ExpressionAssignment, ExpressionTupleAssignment, UpdateAnd, UpdateWeightedSum, UpdateConditional, ...)
+	private Expression update;
 	// Parent module
 	private Module parent;
 		
@@ -57,7 +57,7 @@ public class Command extends ASTElement
 	{
 		setSynch("");
 		guard = null;
-		updates = null;
+		update = null;
 	}
 	
 	// Set methods
@@ -131,10 +131,13 @@ public class Command extends ASTElement
 		guard = g;
 	}
 	
-	public void setUpdates(Updates u)
+	/**
+	 * Set the update of this command (an {@link ExpressionAssignment}, {@link ExpressionTupleAssignment},
+	 * {@link UpdateAnd}, {@link UpdateWeightedSum} or {@link UpdateConditional}).
+	 */
+	public void setUpdate(Expression u)
 	{
-		updates = u;
-		u.setParent(this);
+		update = u;
 	}
 	
 	public void setParent(Module m)
@@ -205,9 +208,13 @@ public class Command extends ASTElement
 		return guard;
 	}
 	
-	public Updates getUpdates()
+	/**
+	 * Get the update of this command (an {@link ExpressionAssignment}, {@link ExpressionTupleAssignment},
+	 * {@link UpdateAnd}, {@link UpdateWeightedSum} or {@link UpdateConditional}).
+	 */
+	public Expression getUpdate()
 	{
-		return updates;
+		return update;
 	}
 	
 	public Module getParent()
@@ -230,14 +237,14 @@ public class Command extends ASTElement
 	 */
 	public String toString()
 	{
-		return "[" + String.join(",", synchs) + "] " + guard + " -> " + updates;
+		return "[" + String.join(",", synchs) + "] " + guard + " -> " + update;
 	}
 	
 	@Override
 	public Command deepCopy(DeepCopy copier) throws PrismLangException
 	{
 		guard = copier.copy(guard);
-		setUpdates(copier.copy(updates));
+		update = copier.copy(update);
 
 		return this;
 	}

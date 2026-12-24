@@ -58,11 +58,13 @@ public class ExpressionFunc extends Expression
 	public static final int NOT = 12; // negation
 	public static final int IMPL = 13; // implication
 	public static final int EQUIV = 14; // double implication
+	// Uniform distribution over a range (only allowed in updates, see ExpressionRange)
+	public static final int UNIF = 15;
 	// Built-in function names
-	public static final String names[] = { "min", "max", "floor", "ceil", "round", "pow", "mod", "log", "multi", "comp", "or", "and", "not", "impl", "equiv" };
+	public static final String names[] = { "min", "max", "floor", "ceil", "round", "pow", "mod", "log", "multi", "comp", "or", "and", "not", "impl", "equiv", "unif" };
 	// Min/max function arities
-	public static final int minArities[] = { 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 2, 2 };
-	public static final int maxArities[] = { -1, -1, 1, 1, 1, 2, 2, 2, -1, -1, -1, -1, 1, 2, 2 };
+	public static final int minArities[] = { 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 2, 2, 1 };
+	public static final int maxArities[] = { -1, -1, 1, 1, 1, 2, 2, 2, -1, -1, -1, -1, 1, 2, 2, 1 };
 
 	// Function name
 	private String name = "";
@@ -161,6 +163,9 @@ public class ExpressionFunc extends Expression
 	public boolean isConstant()
 	{
 		int i, n;
+		// A distribution is not a single value, so never evaluated (or simplified) as one
+		if (code == UNIF)
+			return false;
 		n = getNumOperands();
 		for (i = 0; i < n; i++) {
 			if (!getOperand(i).isConstant())
@@ -184,6 +189,9 @@ public class ExpressionFunc extends Expression
 	@Override
 	public Object evaluate(EvaluateContext ec) throws PrismLangException
 	{
+		if (code == UNIF) {
+			throw new PrismLangException("Cannot evaluate a distribution to a single value", this);
+		}
 		try {
 			int n = getNumOperands();
 			Object[] eval = new Object[n];
@@ -652,6 +660,8 @@ public class ExpressionFunc extends Expression
 	public boolean returnsSingleValue()
 	{
 		int i, n;
+		if (code == UNIF)
+			return false;
 		// Otherwise, true iff all operands true
 		n = getNumOperands();
 		for (i = 0; i < n; i++) {

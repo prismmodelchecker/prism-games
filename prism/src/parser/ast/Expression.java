@@ -33,7 +33,6 @@ import parser.EvaluateContext;
 import parser.EvaluateContext.EvalMode;
 import parser.EvaluateContextConstants;
 import parser.EvaluateContextState;
-import parser.EvaluateContextStateAndNextState;
 import parser.EvaluateContextSubstate;
 import parser.EvaluateContextValues;
 import parser.State;
@@ -126,6 +125,7 @@ public abstract class Expression extends ASTElement
 	 * Earlier in the list means lower precedence (binds less tightly).
 	 */
 	enum Precedence {
+		WEIGHTED_SUM,
 		TEMPORAL_BINARY,
 		TEMPORAL_UNARY,
 		ITE,
@@ -324,17 +324,6 @@ public abstract class Expression extends ASTElement
 	public Object evaluate(Values constantValues, State state) throws PrismLangException
 	{
 		return evaluate(new EvaluateContextState(constantValues, state));
-	}
-
-	/**
-	 * Evaluate this expression, based on values for variables (but not constants),
-	 * using both current/next (unprimed/primed) values for variables.
-	 * Variable values are supplied as State objects, i.e. arrays of variable values.
-	 * Note: assumes that constants have been evaluated and type checking has been done.
-	 */
-	public Object evaluate(State state, State nextState) throws PrismLangException
-	{
-		return evaluate(new EvaluateContextStateAndNextState(state, nextState));
 	}
 
 	/**
@@ -858,6 +847,37 @@ public abstract class Expression extends ASTElement
 	}
 
 	// Static testers for convenience
+
+	/**
+	 * Error message for a distribution in a place where it is not allowed
+	 */
+	public static final String MISPLACED_DISTRIBUTION = "Distributions can only appear as the whole value of an assignment, in a weighted sum or product (&) of distributions, or as branches of ?: in one";
+
+	/**
+	 * Does an expression contain a distribution
+	 * (weighted sum {@link ExpressionWeighted}, or uniform, {@code unif}, see {@link ExpressionFunc#UNIF})?
+	 */
+	public static boolean containsDistribution(Expression expr)
+	{
+		try {
+			expr.accept(new ASTTraverse()
+			{
+				public void visitPost(ExpressionWeighted e) throws PrismLangException
+				{
+					throw new PrismLangException("Found one", e);
+				}
+
+				public void visitPost(ExpressionFunc e) throws PrismLangException
+				{
+					if (e.getNameCode() == ExpressionFunc.UNIF)
+						throw new PrismLangException("Found one", e);
+				}
+			});
+		} catch (PrismLangException e) {
+			return true;
+		}
+		return false;
+	}
 
 	public static boolean isTrue(Expression expr)
 	{

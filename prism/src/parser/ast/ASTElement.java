@@ -60,7 +60,6 @@ import parser.visitor.GetAllPropRefs;
 import parser.visitor.GetAllPropRefsRecursively;
 import parser.visitor.GetAllUndefinedConstantsRecursively;
 import parser.visitor.GetAllVars;
-import parser.visitor.GetPrimedVars;
 import parser.visitor.Rename;
 import parser.visitor.SemanticCheck;
 import parser.visitor.Simplify;
@@ -433,18 +432,6 @@ public abstract class ASTElement implements Cloneable
 		return (ASTElement) accept(visitor);
 	}
 
-	/*** ***/
-	
-	public List<String> getPrimedVars() throws PrismLangException
-	{
-		List<String> v = new ArrayList<>();
-		GetPrimedVars visitor = new GetPrimedVars(v);
-		accept(visitor);
-		return v;
-	}
-	
-	/*** ***/
-	
 	/**
 	 * Get all variables (i.e. ExpressionVar objects), store names in set.
 	 */

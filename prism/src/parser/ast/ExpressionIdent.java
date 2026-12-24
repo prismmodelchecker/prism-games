@@ -35,8 +35,8 @@ public class ExpressionIdent extends Expression
 {
 	// Identifier name
 	protected String name;
-	// Whether this reference is to name' rather than name
-	protected boolean prime;
+	// Is this a primed identifier (x'), i.e., the next value of a variable?
+	protected boolean prime = false;
 	
 	// Constructors
 	
@@ -56,6 +56,11 @@ public class ExpressionIdent extends Expression
 	{
 		name = n;
 	}
+
+	public void setPrime(boolean prime)
+	{
+		this.prime = prime;
+	}
 	
 	// Get method
 	
@@ -64,16 +69,14 @@ public class ExpressionIdent extends Expression
 		return name;
 	}
 
-	public void setPrime(boolean p) 
-	{
-		prime = p;
-	}
-	
-	public boolean getPrime() 
+	/**
+	 * Is this a primed identifier (x'), i.e., the next value of a variable?
+	 */
+	public boolean getPrime()
 	{
 		return prime;
-	}	
-	
+	}
+
 	// Methods required for Expression:
 	
 	@Override
@@ -130,7 +133,7 @@ public class ExpressionIdent extends Expression
 	@Override
 	public String toString()
 	{
-		return name + (prime ? "'" : "");
+		return prime ? name + "'" : name;
 	}
 
 	@Override

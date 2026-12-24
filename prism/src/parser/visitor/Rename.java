@@ -31,6 +31,7 @@ import java.util.List;
 
 import parser.ast.Command;
 import parser.ast.Declaration;
+import parser.ast.ExpressionAssignment;
 import parser.ast.ExpressionExists;
 import parser.ast.ExpressionForAll;
 import parser.ast.ExpressionFunc;
@@ -40,10 +41,10 @@ import parser.ast.ExpressionReward;
 import parser.ast.ExpressionSS;
 import parser.ast.ExpressionStrategy;
 import parser.ast.ExpressionTemporal;
+import parser.ast.ExpressionTupleAssignment;
 import parser.ast.ModulesFile;
 import parser.ast.PropertiesFile;
 import parser.ast.RenamedModule;
-import parser.ast.Update;
 import prism.PrismLangException;
 
 /**
@@ -102,15 +103,27 @@ public class Rename extends ASTTraverseModify
 		e.setSynchs(synchsNew);
 	}
 	
-	public void visitPost(Update e) throws PrismLangException
+	public void visitPost(ExpressionAssignment e) throws PrismLangException
 	{
-		int i, n;
-		String s;
-		// Rename variables in update
-		n = e.getNumElements();
-		for (i = 0; i < n; i++) {
-			s = rm.getNewName(e.getVar(i));
-			if (s != null) e.setVar(i, new ExpressionIdent(s));
+		// Rename variable in assignment
+		String s = rm.getNewName(e.getVarName());
+		if (s != null) {
+			ExpressionIdent ident = new ExpressionIdent(s);
+			ident.setPosition(e.getVar());
+			e.setVar(ident);
+		}
+	}
+
+	public void visitPost(ExpressionTupleAssignment e) throws PrismLangException
+	{
+		// Rename variables in assignment
+		for (int i = 0; i < e.getNumVars(); i++) {
+			String s = rm.getNewName(e.getVarName(i));
+			if (s != null) {
+				ExpressionIdent ident = new ExpressionIdent(s);
+				ident.setPosition(e.getVar(i));
+				e.setVar(i, ident);
+			}
 		}
 	}
 

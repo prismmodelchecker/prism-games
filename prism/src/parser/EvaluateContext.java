@@ -132,11 +132,12 @@ public abstract class EvaluateContext
 	public abstract Object getVarValue(String name, int index);
 	
 	/**
-	 * Return the value for a primed variable (by name or index); null if unknown.
+	 * Return the value for a primed variable (by name or index),
+	 * i.e., the next value of a variable in an update; null if unknown.
 	 */
 	public Object getPrimedVarValue(String name, int index)
 	{
-		// No primed vars defined by default
+		// No primed variables defined by default
 		return null;
 	}
 

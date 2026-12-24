@@ -2,7 +2,7 @@
 //	
 //	Copyright (c) 2002-
 //	Authors:
-//	* Dave Parker <d.a.parker@cs.bham.ac.uk> (University of Birmingham)
+//	* Dave Parker <david.parker@comlab.ox.ac.uk> (University of Oxford, formerly University of Birmingham)
 //	
 //------------------------------------------------------------------------------
 //	
@@ -27,10 +27,10 @@
 package parser;
 
 /**
- * Information required to evaluate an expression: two State objects,
- * representing current/next (unprimed/primed) values for variables.
- * These are basically arrays of Objects, indexed according to a model file. 
- * Optionally values for constants can also be supplied.
+ * Information required to evaluate an expression in an update: two State objects,
+ * giving the current and next values of variables (for unprimed and primed variables, respectively).
+ * These are basically arrays of Objects, indexed according to a model file.
+ * Optionally, values for constants can also be supplied.
  */
 public class EvaluateContextStateAndNextState extends EvaluateContext
 {
@@ -39,15 +39,23 @@ public class EvaluateContextStateAndNextState extends EvaluateContext
 
 	public EvaluateContextStateAndNextState(State state, State nextState)
 	{
-		this.varValues = state.varValues;
-		this.nextVarValues = nextState.varValues;
+		setStates(state, nextState);
 	}
 
 	public EvaluateContextStateAndNextState(Values constantValues, State state, State nextState)
 	{
 		setConstantValues(constantValues);
+		setStates(state, nextState);
+	}
+
+	/**
+	 * Set the current and next states.
+	 */
+	public EvaluateContextStateAndNextState setStates(State state, State nextState)
+	{
 		this.varValues = state.varValues;
 		this.nextVarValues = nextState.varValues;
+		return this;
 	}
 
 	@Override
@@ -58,6 +66,7 @@ public class EvaluateContextStateAndNextState extends EvaluateContext
 		return index == -1 ? null : varValues[index];
 	}
 
+	@Override
 	public Object getPrimedVarValue(String name, int index)
 	{
 		// There is no variable name info available,

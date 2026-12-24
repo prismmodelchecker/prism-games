@@ -38,8 +38,8 @@ public class ExpressionVar extends Expression
 	private String name;
 	// The index of the variable in the model to which it belongs
 	private int index;
-	// Whether this reference is to name' rather than name
-	private boolean prime;
+	// Is this a primed reference (x'), i.e., to the next value of the variable?
+	private boolean prime = false;
 	
 	// Constructors
 	
@@ -63,6 +63,14 @@ public class ExpressionVar extends Expression
 		index = i;
 	}
 	
+	/**
+	 * Set whether this is a primed reference (x'), i.e., to the next value of the variable.
+	 */
+	public void setPrime(boolean prime)
+	{
+		this.prime = prime;
+	}
+	
 	// Get method
 	
 	public String getName()
@@ -75,15 +83,13 @@ public class ExpressionVar extends Expression
 		return index;
 	}
 	
-	public void setPrime(boolean p)
-	{
-		prime = p;
-	}
-	
+	/**
+	 * Is this a primed reference (x'), i.e., to the next value of the variable?
+	 */
 	public boolean getPrime()
 	{
 		return prime;
-	}	
+	}
 	
 	// Methods required for Expression:
 	
@@ -142,7 +148,7 @@ public class ExpressionVar extends Expression
 	@Override
 	public String toString()
 	{
-		return name + (prime ? "'" : "");
+		return prime ? name + "'" : name;
 	}
 
 	@Override
@@ -167,6 +173,8 @@ public class ExpressionVar extends Expression
 			return false;
 		ExpressionVar other = (ExpressionVar) obj;
 		if (index != other.index)
+			return false;
+		if (prime != other.prime)
 			return false;
 		if (name == null) {
 			if (other.name != null)

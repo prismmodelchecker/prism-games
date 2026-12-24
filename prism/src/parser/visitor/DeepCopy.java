@@ -50,6 +50,14 @@ import parser.ast.ExpressionFunc;
 import parser.ast.ExpressionITE;
 import parser.ast.ExpressionIdent;
 import parser.ast.ExpressionInterval;
+import parser.ast.ExpressionRange;
+import parser.ast.ExpressionWeighted;
+import parser.ast.ExpressionAssignment;
+import parser.ast.UpdateAnd;
+import parser.ast.ExpressionTuple;
+import parser.ast.ExpressionTupleAssignment;
+import parser.ast.UpdateConditional;
+import parser.ast.UpdateWeightedSum;
 import parser.ast.ExpressionLabel;
 import parser.ast.ExpressionLiteral;
 import parser.ast.ExpressionMultiNash;
@@ -86,9 +94,6 @@ import parser.ast.SystemModule;
 import parser.ast.SystemParallel;
 import parser.ast.SystemReference;
 import parser.ast.SystemRename;
-import parser.ast.Update;
-import parser.ast.UpdateElement;
-import parser.ast.Updates;
 import prism.PrismLangException;
 
 /**
@@ -220,24 +225,6 @@ public class DeepCopy implements ASTVisitor
 
 	@Override
 	public Object visit(Command e) throws PrismLangException
-	{
-		return e.clone().deepCopy(this);
-	}
-
-	@Override
-	public Object visit(Updates e) throws PrismLangException
-	{
-		return e.clone().deepCopy(this);
-	}
-
-	@Override
-	public Object visit(Update e) throws PrismLangException
-	{
-		return e.clone().deepCopy(this);
-	}
-
-	@Override
-	public Object visit(UpdateElement e) throws PrismLangException
 	{
 		return e.clone().deepCopy(this);
 	}
@@ -388,6 +375,54 @@ public class DeepCopy implements ASTVisitor
 
 	@Override
 	public Object visit(ExpressionInterval e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(ExpressionWeighted e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(ExpressionRange e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(ExpressionAssignment e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(UpdateAnd e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(UpdateWeightedSum e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(UpdateConditional e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(ExpressionTupleAssignment e) throws PrismLangException
+	{
+		return e.clone().deepCopy(this);
+	}
+
+	@Override
+	public Object visit(ExpressionTuple e) throws PrismLangException
 	{
 		return e.clone().deepCopy(this);
 	}

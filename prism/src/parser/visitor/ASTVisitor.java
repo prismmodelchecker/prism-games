@@ -47,9 +47,6 @@ public interface ASTVisitor
 	public Object visit(DeclarationDoubleUnbounded e) throws PrismLangException;
 	public Object visit(parser.ast.Module e) throws PrismLangException;
 	public Object visit(Command e) throws PrismLangException;
-	public Object visit(Updates e) throws PrismLangException;
-	public Object visit(Update e) throws PrismLangException;
-	public Object visit(UpdateElement e) throws PrismLangException;
 	public Object visit(RenamedModule e) throws PrismLangException;
 	public Object visit(RewardStruct e) throws PrismLangException;
 	public Object visit(RewardStructItem e) throws PrismLangException;
@@ -77,6 +74,14 @@ public interface ASTVisitor
 	public Object visit(ExpressionFormula e) throws PrismLangException;
 	public Object visit(ExpressionVar e) throws PrismLangException;
 	public Object visit(ExpressionInterval e) throws PrismLangException;
+	public Object visit(ExpressionWeighted e) throws PrismLangException;
+	public Object visit(ExpressionRange e) throws PrismLangException;
+	public Object visit(ExpressionAssignment e) throws PrismLangException;
+	public Object visit(UpdateAnd e) throws PrismLangException;
+	public Object visit(UpdateWeightedSum e) throws PrismLangException;
+	public Object visit(UpdateConditional e) throws PrismLangException;
+	public Object visit(ExpressionTupleAssignment e) throws PrismLangException;
+	public Object visit(ExpressionTuple e) throws PrismLangException;
 	public Object visit(ExpressionProb e) throws PrismLangException;
 	public Object visit(ExpressionReward e) throws PrismLangException;
 	///
