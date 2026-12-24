@@ -1,0 +1,24 @@
+// Bug fix for symbolic SMG model checking: lower time bounds were ignored
+// (they are not supported for SMGs, so there should be an error)
+
+smg
+
+player p1
+	[a], [b]
+endplayer
+
+player p2
+	[c]
+endplayer
+
+module M
+	x : [0..3] init 0;
+	[a] x=0 -> 0.5:(x'=1) + 0.5:(x'=2);
+	[b] x=0 -> (x'=1);
+	[c] x=1 -> 0.4:(x'=2) + 0.6:(x'=3);
+	[c] x>=2 -> true;
+endmodule
+
+rewards
+	true : 1;
+endrewards

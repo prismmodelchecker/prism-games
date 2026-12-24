@@ -322,6 +322,9 @@ public class GamesModelChecker extends NonProbModelChecker
 			}
 		} else if (expr2.getType() instanceof TypePathBool || expr2.getType() instanceof TypeBool) {
 			if (Expression.isReach(expr2)) {
+				if (((ExpressionTemporal) expr2).getLowerBound() != null) {
+					throw new PrismNotSupportedException("R operator cannot contain a bounded F operator: " + expr2);
+				}
 				rewards = computeReachRewardsInfinity((ExpressionTemporal) expr2, stateRewards, transRewards, minMax.isMin1(), minMax.isMin2(),
 						minMax.getCoalition());
 			} else if (Expression.isCoSafeLTLSyntactic(expr, true)) {
@@ -551,6 +554,9 @@ public class GamesModelChecker extends NonProbModelChecker
 
 		// Get and check bounds information
 		bounds = IntegerBound.fromExpressionTemporal(expr, constantValues, true);
+		if (bounds.hasLowerBound() && bounds.getLowestInteger() > 0) {
+			throw new PrismException("Lower bounds not yet supported for SMGs");
+		}
 
 		// Model check operands first
 		b1 = checkExpressionDD(expr.getOperand1(), model.getReach().copy());
