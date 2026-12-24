@@ -1,0 +1,27 @@
+// Bug fix for symbolic SMG model checking of rewards: upper time bounds on F
+// and discount factors were ignored (neither is supported, so there should be an error)
+
+smg
+
+player p1
+	[a], [b]
+endplayer
+
+player p2
+	[c]
+endplayer
+
+module M
+	x : [0..3] init 0;
+	[a] x=0 -> 0.5:(x'=1) + 0.5:(x'=2);
+	[b] x=0 -> (x'=1);
+	[c] x=1 -> 0.4:(x'=2) + 0.6:(x'=3);
+	[c] x>=2 -> true;
+endmodule
+
+rewards "r"
+	x=0 : 1;
+	x=1 : 2;
+	x>=2 : 4;
+	[a] true : 3;
+endrewards

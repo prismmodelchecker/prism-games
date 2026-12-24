@@ -1,0 +1,22 @@
+// Discounting is supported by the explicit engine
+
+// RESULT: 4.5
+<<p1>> R{"r"}max=? [ F{discount=0.5} x>=2 ];
+
+// RESULT: 2
+<<p1>> R{"r"}min=? [ F{discount=0.5} x>=2 ];
+
+// RESULT: 6.5
+<<p1>> R{"r"}max=? [ C{discount=0.5}<=3 ];
+
+// RESULT: 3
+<<p1>> R{"r"}min=? [ C{discount=0.5}<=3 ];
+
+// RESULT: 7.5
+<<p1>> R{"r"}max=? [ C{discount=0.5} ];
+
+// RESULT: 4
+<<p1>> R{"r"}min=? [ C{discount=0.5} ];
+
+// RESULT: false
+<<p1>> R{"r"}>=5 [ F{discount=0.5} x>=2 ];

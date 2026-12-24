@@ -1,0 +1,22 @@
+// Discounting is not supported by the MTBDD engine
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}max=? [ F{discount=0.5} x>=2 ];
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}min=? [ F{discount=0.5} x>=2 ];
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}max=? [ C{discount=0.5}<=3 ];
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}min=? [ C{discount=0.5}<=3 ];
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}max=? [ C{discount=0.5} ];
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}min=? [ C{discount=0.5} ];
+
+// RESULT: Error:Discounting is not currently supported for SMGs by the MTBDD engine
+<<p1>> R{"r"}>=5 [ F{discount=0.5} x>=2 ];

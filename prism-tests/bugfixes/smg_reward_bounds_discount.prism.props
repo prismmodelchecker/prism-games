@@ -1,0 +1,30 @@
+// Time bounds on F in the R operator (not supported by any engine)
+
+// RESULT: Error:R operator cannot contain a bounded F operator
+<<p1>> R{"r"}max=? [ F<=2 x>=2 ];
+
+// RESULT: Error:R operator cannot contain a bounded F operator
+<<p1>> R{"r"}min=? [ F<2 x>=2 ];
+
+// RESULT: Error:R operator cannot contain a bounded F operator
+<<p1>> R{"r"}max=? [ F[0,2] x>=2 ];
+
+// RESULT: Error:R operator cannot contain a bounded F operator
+<<p1>> R{"r"}>=1 [ F<=2 x>=2 ];
+
+// RESULT: Error:R operator cannot contain a bounded F operator
+R{"r"}max=? [ F<=2 x>=2 ];
+
+// Without time bounds or discounting
+
+// RESULT: 5
+<<p1>> R{"r"}max=? [ F x>=2 ];
+
+// RESULT: 3
+<<p1>> R{"r"}min=? [ F x>=2 ];
+
+// RESULT: 11
+<<p1>> R{"r"}max=? [ C<=3 ];
+
+// RESULT: 7
+<<p1>> R{"r"}min=? [ C<=3 ];

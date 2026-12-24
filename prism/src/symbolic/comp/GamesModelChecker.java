@@ -294,6 +294,9 @@ public class GamesModelChecker extends NonProbModelChecker
 		// Currently ignoring states of interest
 		JDD.Deref(statesOfInterest);
 		
+		if (expr2 instanceof ExpressionTemporal && ((ExpressionTemporal) expr2).hasDiscount()) {
+			throw new PrismNotSupportedException("Discounting is not currently supported for " + model.getModelType() + "s by the MTBDD engine");
+		}
 		if (expr2.getType() instanceof TypePathDouble) {
 			ExpressionTemporal exprTemp = (ExpressionTemporal) expr2;
 			switch (exprTemp.getOperator()) {
@@ -322,7 +325,7 @@ public class GamesModelChecker extends NonProbModelChecker
 			}
 		} else if (expr2.getType() instanceof TypePathBool || expr2.getType() instanceof TypeBool) {
 			if (Expression.isReach(expr2)) {
-				if (((ExpressionTemporal) expr2).getLowerBound() != null) {
+				if (((ExpressionTemporal) expr2).hasBounds()) {
 					throw new PrismNotSupportedException("R operator cannot contain a bounded F operator: " + expr2);
 				}
 				rewards = computeReachRewardsInfinity((ExpressionTemporal) expr2, stateRewards, transRewards, minMax.isMin1(), minMax.isMin2(),
