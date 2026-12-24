@@ -1,0 +1,5 @@
+// RESULT: 2
+<<p1>> Rmax=? [ F x=2 ];
+
+// RESULT: 0
+<<p1>> Rmin=? [ F x=2 ];
