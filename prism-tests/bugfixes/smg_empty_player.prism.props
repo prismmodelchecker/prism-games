@@ -1,0 +1,26 @@
+// RESULT: 0.7
+<<p1>> Pmax=? [ F x=1 ];
+
+// RESULT: 0.2
+<<p1>> Pmin=? [ F x=1 ];
+
+// RESULT: 0.2
+<<p2>> Pmax=? [ F x=1 ];
+
+// RESULT: true
+<<p1>> P>=0.6 [ F x=1 ];
+
+// RESULT: 0.5
+<<p1>> Pmax=? [ F<=1 x=1 ];
+
+// RESULT: 0.5
+<<p1>> Pmax=? [ X x=1 ];
+
+// RESULT: 3
+<<p1>> Rmax=? [ F x=1|x=3 ];
+
+// RESULT: 2.5
+<<p1>> Rmin=? [ F x=1|x=3 ];
+
+// RESULT: 3
+<<p1>> Rmax=? [ C<=2 ];

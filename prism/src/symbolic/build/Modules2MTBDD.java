@@ -374,6 +374,13 @@ public class Modules2MTBDD extends PrismNativeComponent
 				}
 				tmp = JDD.ThereExists(tmp, allDDRowVars);
 				tmp = JDD.ThereExists(tmp, allDDColVars);
+				// always keep all player variables, even if not (yet) in trans
+				// (e.g., for a player with no transitions), since buildDDGame() adds them
+				if (modelType == ModelType.SMG) {
+					for (i = 0; i < allDDPlayerVars.n(); i++) {
+						tmp = JDD.And(tmp, allDDPlayerVars.getVar(i).copy());
+					}
+				}
 				tmp2 = tmp;
 				ddv = new JDDVars();
 				while (!tmp2.equals(JDD.ONE)) {

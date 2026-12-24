@@ -1,0 +1,31 @@
+// Bug fix for symbolic SMG model checking when a player controls no transitions
+// (all transitions here, including those labelled a, belong to player p1)
+
+smg
+
+player p1
+	M1, [a]
+endplayer
+
+player p2
+	M2
+endplayer
+
+module M1
+	x : [0..3] init 0;
+	[a] x=0 -> 0.5:(x'=1) + 0.5:(x'=2);
+	[] x=0 -> (x'=2);
+	[] x=2 -> 0.4:(x'=1) + 0.6:(x'=3);
+	[] x=2 -> 0.2:(x'=1) + 0.8:(x'=3);
+	[] x=1 | x=3 -> true;
+endmodule
+
+module M2
+	y : [0..1] init 0;
+	[a] true -> (y'=1);
+endmodule
+
+rewards
+	x=2 : 3;
+	[a] true : 1;
+endrewards
