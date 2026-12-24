@@ -1,0 +1,10 @@
+// RESULT (CASE=1): Error:overflow
+// RESULT (CASE=2): Error:overflow
+// RESULT (CASE=3): Error:modulo
+// RESULT (CASE=4): Error:modulo
+// RESULT (CASE=5): Error:modulo
+// RESULT (CASE=6): Error:modulo
+// RESULT (CASE=7): 2
+// RESULT (CASE=8): Error:modulo
+// RESULT (CASE=9): Error:modulo
+R=? [ F b ];

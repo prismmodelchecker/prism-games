@@ -51,6 +51,7 @@ import parser.type.*;
 import parser.visitor.ReplaceLabels;
 import prism.*;
 import prism.Filter;
+import simulator.ModulesFileModelGenerator;
 import symbolic.model.ModelSymbolic;
 import symbolic.model.NondetModel;
 import symbolic.states.StateListMTBDD;
@@ -83,9 +84,10 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 	protected JDDVars allDDRowVars;
 	protected JDDVars allDDColVars;
 	protected JDDVars[] varDDRowVars;
-	// Whether to report errors in integer-valued operators (e.g. overflow) in the states of interest;
-	// not when translating expressions during model construction, where states may not be reachable
-	protected boolean reportIntegerErrors = true;
+	// If true (when translating expressions during model construction), an error
+	// in an integer-valued operator (e.g. overflow) is not reported, but recorded as NaN,
+	// since the states where it occurs may not be reachable; otherwise, it is reported
+	protected boolean errorsAsNaN = false;
 	// DD vars for the next values of variables (primed variables), if they can be translated
 	// (when translating updates during model construction); otherwise null
 	protected JDDVars[] varDDColVarsForPrimes = null;
@@ -164,7 +166,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 		this.constantValues = constantValues;
 		// Create dummy model
 		reach = null;
-		reportIntegerErrors = false;
+		errorsAsNaN = true;
 		ProbModel probModel = new ProbModel(JDD.Constant(0),  // trans
 		                      JDD.Constant(0),  // start
 		                      allDDRowVars.copy(), // allDDRowVars
@@ -291,7 +293,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 	public StateValues checkExpression(Expression expr, JDDNode statesOfInterest) throws PrismException
 	{
 		// For integer-valued operators/functions, check for errors (e.g. overflow) in the states of interest
-		if (reportIntegerErrors && canGiveIntegerError(expr)) {
+		if (canGiveIntegerError(expr)) {
 			JDDNode soi = statesOfInterest.copy();
 			StateValues res;
 			try {
@@ -331,6 +333,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 	 * Check the result {@code res} of evaluating an integer-valued operator/function {@code expr}:
 	 * values outside the range of int (including NaN, used to flag errors such as modulo by 0)
 	 * are an error if they occur in a (reachable) state of interest.
+	 * Errors are reported, or, if {@link #errorsAsNaN} is true, recorded as NaN in the result.
 	 * <br>[ REFS: <i>result</i>, DEREFS: res, statesOfInterest ]
 	 */
 	private StateValues checkIntegerResult(Expression expr, StateValues res, JDDNode statesOfInterest) throws PrismException
@@ -340,6 +343,15 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 			inRange = JDD.Interval(((StateValuesMTBDD) res).getJDDNode().copy(), Integer.MIN_VALUE, Integer.MAX_VALUE);
 		} else {
 			inRange = res.convertToStateValuesDV().getDoubleVector().getBDDFromInterval(Integer.MIN_VALUE, Integer.MAX_VALUE, allDDRowVars, odd);
+		}
+		if (errorsAsNaN) {
+			JDD.Deref(statesOfInterest);
+			if (res instanceof StateValuesMTBDD) {
+				JDDNode dd = JDD.ITE(inRange, ((StateValuesMTBDD) res).getJDDNode(), JDD.Constant(Double.NaN));
+				return new StateValuesMTBDD(dd, model);
+			}
+			JDD.Deref(inRange);
+			return res;
 		}
 		JDDNode errors = JDD.And(statesOfInterest, JDD.Not(inRange));
 		if (reach != null) {
@@ -720,7 +732,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 		try {
 			return expr.evaluateInt(constantValues);
 		} catch (PrismLangException e) {
-			if (reportIntegerErrors) {
+			if (!errorsAsNaN) {
 				JDDNode needed = JDD.And(statesOfInterest.copy(), reach.copy());
 				boolean none = needed.equals(JDD.ZERO);
 				JDD.Deref(needed);
@@ -1925,14 +1937,83 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 	/**
 	 * Check that rewards contained in an MTBDD are non-negative.
 	 * Throws an exception (with explanatory message) if negative rewards are found.
+	 * Where possible, the message is the same as the explicit engine's, giving a state,
+	 * the value and the reward item (see {@link #explainNegativeRewards(Object, JDDNode, boolean)}).
+	 * @param rs The reward struct index object (as for {@link #getStateRewardsByIndexObject(Object, Model, Values)})
 	 * @param rewards The rewards MTBDD to check
-	 * @param rewardType A string describing the type of rewards: "State" or "Transition"
+	 * @param trans Whether these are transition (rather than state) rewards
 	 */
-	public void checkNegativeRewards(JDDNode rewards, String rewardType) throws PrismException
+	public void checkNegativeRewards(Object rs, JDDNode rewards, boolean trans) throws PrismException
 	{
 		double rmin = JDD.FindMin(rewards);
 		if (rmin < 0) {
-			throw new PrismException(rewardType + " rewards are negative (" + rmin + ") for some states");
+			explainNegativeRewards(rs, rewards, trans);
+			throw new PrismException((trans ? "Transition" : "State") + " rewards are negative (" + rmin + ") for some states");
+		}
+	}
+
+	/**
+	 * For rewards that are negative in some state, throw the same error as the explicit engine
+	 * (naming a state, the value and the reward item), by evaluating the rewards of one such state
+	 * using the PRISM model. This is only done when the model being checked is the one built from
+	 * the currently loaded PRISM model (e.g., not a product); otherwise, it does nothing.
+	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
+	 */
+	private void explainNegativeRewards(Object rs, JDDNode rewards, boolean trans) throws PrismException
+	{
+		if (prism.getModelSource() != Prism.ModelSource.PRISM_MODEL || prism.getPRISMModel() == null) {
+			return;
+		}
+		ModulesFile modulesFile = prism.getPRISMModel();
+		// (explicit exploration does not support system...endsystem)
+		if (varList.getNumVars() != modulesFile.getNumVars() || modulesFile.getSystemDefn() != null) {
+			return;
+		}
+		// Get the (0-indexed) reward structure index
+		int r;
+		if (rs == null) {
+			r = 0;
+		} else if (rs instanceof Expression) {
+			r = ((Expression) rs).evaluateInt(constantValues) - 1;
+		} else if (rs instanceof String) {
+			r = modulesFile.getRewardStructIndex((String) rs);
+		} else {
+			return;
+		}
+		if (r < 0 || r >= modulesFile.getNumRewardStructs()) {
+			return;
+		}
+		// Find a (reachable) state with a negative reward
+		JDDNode neg = JDD.LessThan(rewards.copy(), 0);
+		if (trans) {
+			neg = JDD.ThereExists(neg, allDDColVars);
+			if (model instanceof NondetModel) {
+				neg = JDD.ThereExists(neg, ((NondetModel) model).getAllDDNondetVars());
+			}
+		}
+		if (reach != null) {
+			neg = JDD.And(neg, reach.copy());
+		}
+		if (neg.equals(JDD.ZERO)) {
+			JDD.Deref(neg);
+			return;
+		}
+		JDDNode stateDD = JDD.RestrictToFirst(neg, allDDRowVars);
+		State state;
+		try {
+			state = Model.convertBddToState(stateDD, allDDRowVars, varList);
+		} finally {
+			JDD.Deref(stateDD);
+		}
+		// Evaluate its rewards explicitly, with negative values disallowed (which throws the error)
+		ModulesFileModelGenerator<Double> modelGen = ModulesFileModelGenerator.createForDoubles((ModulesFile) modulesFile.deepCopy(), this);
+		if (!trans) {
+			modelGen.getStateReward(r, state, false);
+		} else {
+			modelGen.exploreState(state);
+			for (int i = 0; i < modelGen.getNumChoices(); i++) {
+				modelGen.getStateActionReward(r, state, modelGen.getChoiceAction(i), false);
+			}
 		}
 	}
 

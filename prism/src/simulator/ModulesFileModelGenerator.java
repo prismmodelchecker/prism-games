@@ -890,14 +890,12 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 					// Note use of original model since modulesFile may have been simplified
 					if (!eval.isSymbolic()) {
 						if (!eval.isFinite(rew)) {
-							throw new PrismLangException("Reward structure is not finite at state " + state, rewStr.getReward(i));
+							throw new PrismLangException("Reward structure is not finite in state " + state.toString(this), originalModulesFile.getRewardStruct(r).getReward(i));
 						}
-                        // For now, disable negative reward check for CSGs
-                        if (modelType != ModelType.CSG) {
-                            if (!allowNegative && !eval.geq(rew, eval.zero())) {
-                                throw new PrismLangException("Reward structure is negative (" + rew + ") at state " + state, originalModulesFile.getRewardStruct(r).getReward(i));
-                            }
-                        }
+						// For now, disable negative reward check for CSGs
+						if (modelType != ModelType.CSG && !allowNegative && !eval.geq(rew, eval.zero())) {
+							throw new PrismLangException("Reward structure is negative (" + rew + ") in state " + state.toString(this), originalModulesFile.getRewardStruct(r).getReward(i));
+						}
 					}
 					d = eval.add(d, rew);
 				}
@@ -927,10 +925,10 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 							// Note use of original model since modulesFile may have been simplified
 							if (!eval.isSymbolic()) {
 								if (!eval.isFinite(rew)) {
-									throw new PrismLangException("Reward structure is not finite at state " + state, rewStr.getReward(i));
+									throw new PrismLangException("Reward structure is not finite in state " + state.toString(this), originalModulesFile.getRewardStruct(r).getReward(i));
 								}
 								if (!allowNegative && !eval.geq(rew, eval.zero())) {
-									throw new PrismLangException("Reward structure is negative + (" + rew + ") at state " + state, originalModulesFile.getRewardStruct(r).getReward(i));
+									throw new PrismLangException("Reward structure is negative (" + rew + ") in state " + state.toString(this), originalModulesFile.getRewardStruct(r).getReward(i));
 								}
 							}
 							d = eval.add(d, rew);
@@ -966,7 +964,7 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 							// but more fine grained error reporting can be done here)
 							// Note use of original model since modulesFile may have been simplified
 							if (!eval.isFinite(rew)) {
-								throw new PrismLangException("Reward structure is not finite at state " + state, originalModulesFile.getRewardStruct(r).getReward(i));
+								throw new PrismLangException("Reward structure is not finite in state " + state.toString(this), originalModulesFile.getRewardStruct(r).getReward(i));
 							}
 							// NB: for now, disable negative reward check for CSGs
 //							if (!eval.geq(rew, eval.zero())) {

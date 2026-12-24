@@ -50,7 +50,6 @@ public class UpdaterTest
 				updateStrings.put(target, tl.getTransitionUpdateString(i, init, varList));
 			}
 		}
-		tl.checkForErrors(init, varList);
 		return map;
 	}
 
@@ -134,12 +133,23 @@ public class UpdaterTest
 				{ "[] true -> (x'=0 ? 0.5 : 0.5):(x'=1) + 0.5:(x'=2);", "Cyclic dependency: a probability/rate, condition or range" },
 				{ "[] true -> (y'=0 ? 0.5 : 0.5):(x'=1) + 0.5:(x'=2);", "must be assigned by the same command" },
 				{ "[] true -> x' = (0.5:1 + 0.5:2) + 1;", "Distributions can only appear" },
-				{ "[] true -> x'=y'+4;", "out of range" },
+				{ "[] true -> x'=y'+4;", "Value 4 of variable x is out of range [0..3] in state (x=0,y=0) (\"(x'=y'+4)\", line 4" },
+				{ "[] true -> x'=x-1;", "Value -1 of variable x is out of range [0..3]" },
+				{ "[] true -> 0.5:(x'=1) + 0.5:(y'=x+5);", "Value 5 of variable y is out of range [0..3]" },
+				{ "[] true -> x'=unif([2..4]);", "Value 4 of variable x is out of range [0..3]" },
+				{ "[] true -> y'=2 & x'=y'*2;", "Value 4 of variable x is out of range [0..3]" },
 		};
 		for (String[] c : cases) {
 			PrismLangException e = assertThrows(PrismLangException.class, () -> transitions(model("dtmc", c[0])), c[0]);
 			assertTrue(e.getMessage().contains(c[1]), c[0] + ": " + e.getMessage());
 		}
+		// Values at the ends of the range are fine, and outcomes with probability 0 are not checked
+		assertTransitions(transitions(model("dtmc", "[] true -> 0.5:(x'=3) + 0.5:(x'=0);")), "(3,0)", 0.5, "(0,0)", 0.5);
+		assertTransitions(transitions(model("dtmc", "[] true -> 1:(x'=1) + 0:(x'=4);")), "(1,0)", 1);
+		// Nor are values of unif, if a weight that refers to the value is 0: the others keep their weights
+		assertTransitions(transitions(model("ctmc", "[] true -> 1:((x'=unif([2..5])) & ((x'>3 ? 0 : 1):(y'=1)));")), "(2,1)", 0.25, "(3,1)", 0.25);
+		PrismLangException eUnif = assertThrows(PrismLangException.class, () -> transitions(model("ctmc", "[] true -> 1:((x'=unif([2..5])) & ((x'=4 ? 0 : 1):(y'=1)));")));
+		assertTrue(eUnif.getMessage().contains("Value 5 of variable x is out of range [0..3]"), eUnif.getMessage());
 		// Not a cycle: the two dependencies are in different terms or branches
 		assertTransitions(transitions(model("dtmc", "[] true -> 0.5:(x'=y') + 0.5:(y'=x');")), "(0,0)", 1);
 		assertTransitions(transitions(model("dtmc", "[] true -> x=0 ? (x'=1)&(y'=x') : (y'=1)&(x'=y');")), "(1,1)", 1);

@@ -44,6 +44,7 @@ import parser.FactoredUpdate;
 import parser.State;
 import parser.VarList;
 import parser.ast.Command;
+import parser.ast.DeclarationInt;
 import parser.ast.Expression;
 import parser.ast.Module;
 import parser.ast.ModulesFile;
@@ -89,6 +90,8 @@ public class Updater<Value> extends PrismComponent
 	
 	// Temporary storage:
 
+	// Number of outcomes (with nonzero probability/rate) added to choices so far
+	protected long numOutcomesAdded = 0;
 	// Element i,j of updateLists is a list of the updates from module i labelled with action j
 	// (where j=0 denotes independent, otherwise 1-indexed action label)
 	protected List<List<List<FactoredUpdate>>> updateLists;
@@ -375,9 +378,6 @@ public class Updater<Value> extends PrismComponent
 		// Check validity of the computed transitions
 		// (not needed currently)
 		//transitionList.checkValid(modelType);
-		
-		// Check for errors (e.g. overflows) in the computed transitions
-		//transitionList.checkForErrors(state, varList);
 		
 		//System.out.println(transitionList);
 	}
@@ -846,7 +846,7 @@ public class Updater<Value> extends PrismComponent
 			FactoredUpdate.Sum sum = (FactoredUpdate.Sum) node;
 			int n = sum.terms.size();
 			// If weights refer to primed variables, substitute their next values (assigned in prefix) first
-			State next = sum.weightsPrimed ? computeNextState(state, prob, prefix) : null;
+			State next = sum.weightsPrimed ? computeNextState(state, prob, prefix, sum.weightReads) : null;
 			if (sum.weightsPrimed && next == null) {
 				return;
 			}
@@ -887,7 +887,7 @@ public class Updater<Value> extends PrismComponent
 			FactoredUpdate.Cond cond = (FactoredUpdate.Cond) node;
 			boolean b;
 			if (cond.conditionPrimed) {
-				State next = computeNextState(state, prob, prefix);
+				State next = computeNextState(state, prob, prefix, cond.condReads);
 				if (next == null) {
 					return;
 				}
@@ -903,7 +903,7 @@ public class Updater<Value> extends PrismComponent
 			// Evaluate the bounds (if they refer to primed variables, with the next values assigned in prefix)
 			EvaluateContext ecBounds;
 			if (unif.boundsPrimed) {
-				State next = computeNextState(state, prob, prefix);
+				State next = computeNextState(state, prob, prefix, unif.boundReads);
 				if (next == null) {
 					return;
 				}
@@ -918,6 +918,35 @@ public class Updater<Value> extends PrismComponent
 			if (low > high) {
 				throw new PrismLangException("Empty range [" + low + ".." + high + "] in unif in state " + state.toString(modulesFile), unif.distr);
 			}
+			// Values outside the range of the variable are an error, reported (as for other assignments)
+			// when the target of the outcome is computed. There may be very many values,
+			// so do not enumerate them: just use one that is outside the range and occurs
+			// (later weights may refer to the value and be zero, in which case it is not an error)
+			int first = low, last = high;
+			int v = unif.assignment.getVarIndex();
+			if (varList != null && varList.getDeclarationType(v) instanceof DeclarationInt) {
+				int vlow = varList.getLow(v), vhigh = varList.getHigh(v);
+				if (low < vlow || high > vhigh) {
+					boolean zero = prob != null && eval.isZero(prob);
+					long numBefore = numOutcomesAdded;
+					for (long k = low; k <= high; k++) {
+						if (k >= vlow && k <= vhigh) {
+							k = vhigh;
+							continue;
+						}
+						List<ExpressionAssignment> list = new ArrayList<>(prefix.size() + 1);
+						list.addAll(prefix);
+						list.add(unif.assignmentFor((int) k));
+						out.accept(prob, list);
+						if (zero || numOutcomesAdded > numBefore) {
+							return;
+						}
+					}
+					// None occur, so just the values in the range are needed
+					first = Math.max(low, vlow);
+					last = Math.min(high, vhigh);
+				}
+			}
 			// (the number of values may not fit in an int)
 			long count = (long) high - low + 1;
 			if (count > Integer.MAX_VALUE) {
@@ -925,8 +954,8 @@ public class Updater<Value> extends PrismComponent
 			}
 			// Weight 1/(high-low+1), evaluated like other weights (e.g., exactly or as a rational function)
 			Value p = multiply(prob, eval.evaluate(Expression.Divide(Expression.Int(1), Expression.Int((int) count)), state));
-			// (a long loop counter, since high may be Integer.MAX_VALUE)
-			for (long k = low; k <= high; k++) {
+			// (a long loop counter, since last may be Integer.MAX_VALUE)
+			for (long k = first; k <= last; k++) {
 				List<ExpressionAssignment> list = new ArrayList<>(prefix.size() + 1);
 				list.addAll(prefix);
 				list.add(unif.assignmentFor((int) k));
@@ -939,12 +968,39 @@ public class Updater<Value> extends PrismComponent
 
 	/**
 	 * Compute the state resulting from applying some assignments in a state
-	 * (to evaluate primed variables in weights and conditions).
+	 * (to evaluate primed variables in weights and conditions), but only those
+	 * needed for the new values of the variables (with indices) in {@code needed}:
+	 * the others are not evaluated (so cannot cause errors, e.g., in a term with weight zero).
 	 * If this gives an error but the assignments have probability/rate {@code prob} zero
 	 * (null means 1), then they do not occur, so it is not an error, and null is returned.
 	 */
-	private State computeNextState(State state, Value prob, List<ExpressionAssignment> assignments) throws PrismLangException
+	private State computeNextState(State state, Value prob, List<ExpressionAssignment> assignments, BitSet needed) throws PrismLangException
 	{
+		// Find the variables needed, including those referred to primed by their values
+		BitSet vars = (BitSet) needed.clone();
+		boolean[] used = new boolean[assignments.size()];
+		boolean changed = true;
+		while (changed) {
+			changed = false;
+			for (int i = 0; i < assignments.size(); i++) {
+				ExpressionAssignment a = assignments.get(i);
+				if (!used[i] && vars.get(a.getVarIndex())) {
+					used[i] = true;
+					changed = true;
+					BitSet reads = primedReads.get(a);
+					if (reads != null) {
+						vars.or(reads);
+					}
+				}
+			}
+		}
+		List<ExpressionAssignment> usedAssignments = new ArrayList<>();
+		for (int i = 0; i < assignments.size(); i++) {
+			if (used[i]) {
+				usedAssignments.add(assignments.get(i));
+			}
+		}
+		assignments = usedAssignments;
 		State next = new State(state);
 		EvaluateContextStateAndNextState ecNext = new EvaluateContextStateAndNextState(modulesFile.getConstantValues(), state, next);
 		ecNext.setEvaluationMode(eval.evalMode());
@@ -1018,6 +1074,7 @@ public class Updater<Value> extends PrismComponent
 				return;
 			totals.sum = eval.add(totals.sum, p);
 			ch.add(p, assignments);
+			numOutcomesAdded++;
 		});
 		sum = totals.sum;
 		// For now, PRISM treats empty (all zero probs/rates) distributions as an error.
