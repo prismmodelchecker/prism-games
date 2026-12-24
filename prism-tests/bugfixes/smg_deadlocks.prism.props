@@ -1,0 +1,35 @@
+// RESULT: 3
+filter(count, "deadlock");
+
+// RESULT: 1
+filter(min, <<p1>> Pmin=? [ X "deadlock" ], "deadlock");
+
+// RESULT: 1
+filter(min, <<p2>> Pmax=? [ X "deadlock" ], "deadlock");
+
+// RESULT: 3
+filter(sum, <<p1>> Pmax=? [ X "deadlock" ], "deadlock");
+
+// RESULT: 0.3
+<<p2>> Pmax=? [ F<=4 y=1 ];
+
+// RESULT: 0.3
+<<p2>> Pmax=? [ F y=1 ];
+
+// RESULT: 8.5
+<<p1>> Rmax=? [ C<=4 ];
+
+// RESULT: 4.4
+<<p1>> Rmin=? [ C<=4 ];
+
+// RESULT: 2
+<<p1,p2>> Rmin=? [ C<=4 ];
+
+// RESULT: 3
+<<p1>> Rmax=? [ I=3 ];
+
+// RESULT: 2.2
+<<p1>> Rmin=? [ I=3 ];
+
+// RESULT: 3.6
+<<p1,p2>> Rmax=? [ I=3 ];

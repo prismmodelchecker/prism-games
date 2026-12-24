@@ -85,6 +85,31 @@ public class GamesModel extends NondetModel implements PlayerInfoOwner
 	}
 
 	@Override
+	public void findDeadlocks(boolean fix)
+	{
+		// find deadlocks (they are fixed below)
+		super.findDeadlocks(false);
+		if (fix && !deadlocks.equals(JDD.ZERO)) {
+			// remove deadlocks by adding self-loops to trans, as for MDPs,
+			// but with the new choices belonging to player 1 (as in the explicit engine)
+			JDDNode loops = JDD.SetVectorElement(JDD.Constant(0), allDDNondetVars, 0, 1);
+			loops = JDD.And(JDD.ThereExists(loops, allDDPlayerVars), ddPlayerCubes[0].copy());
+			loops = JDD.And(loops, JDD.Identity(allDDRowVars, allDDColVars));
+			loops = JDD.And(deadlocks.copy(), loops);
+			trans = JDD.Plus(trans, loops.copy());
+			if (transInd != null) {
+				transInd = JDD.Or(transInd, JDD.ThereExists(loops.copy(), allDDColVars));
+			}
+			if (transReln != null) {
+				transReln = JDD.Or(transReln, JDD.ThereExists(loops.copy(), allDDNondetVars));
+			}
+			JDD.Deref(loops);
+			// update everything that depends on trans (trans01, nondetMask, model statistics)
+			filterReachableStates();
+		}
+	}
+
+	@Override
 	public void exportToFile(int exportType, boolean explicit, File file, int precision) throws FileNotFoundException, PrismException
 	{
 		throw new PrismNotSupportedException("Symbolic engine does not support export of " + getModelType() + "s");

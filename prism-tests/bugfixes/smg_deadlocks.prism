@@ -1,0 +1,31 @@
+// Bug fix for symbolic SMG model checking when a deadlock state is reached
+// (the self-loops added to fix deadlocks need to belong to a player)
+
+smg
+
+player p1
+	M1
+endplayer
+
+player p2
+	M2
+endplayer
+
+module M1
+	x : [0..2] init 0;
+	[] x=0 -> 0.5:(x'=1) + 0.5:(x'=2);
+	[] x=0 -> (x'=1);
+endmodule
+
+// Deadlocks when x=2 or y>0
+module M2
+	y : [0..2] init 0;
+	[] x=1 & y=0 -> 0.6:(y'=1) + 0.4:(y'=2);
+	[] x=1 & y=0 -> (y'=2);
+endmodule
+
+rewards
+	x=2 : 5;
+	y=1 : 3;
+	y=2 : 1;
+endrewards
