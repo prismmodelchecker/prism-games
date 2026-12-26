@@ -598,6 +598,13 @@ public class LTLModelChecker extends PrismComponent
 		}
 		((ModelExplicit<Value>) prodModel).setVarList(newVarList);
 
+		// Keep all choices of a state, even if identical, since transition rewards are lifted by index
+		if (prodModel instanceof MDPSimple) {
+			((MDPSimple<?>) prodModel).setAllowDupes(true);
+		} else if (prodModel instanceof IMDPSimple) {
+			((IMDPSimple<?>) prodModel).setAllowDupes(true);
+		}
+
 		// Now do the actual product model construction
 		return doConstructProductModel(modelType, prodModel, da, model, labelBS, statesOfInterest);
 	}
@@ -750,6 +757,15 @@ public class LTLModelChecker extends PrismComponent
 					}
 				}
 
+				// For Markov chains, there can be several transitions to the same state, with different actions.
+				// These are kept separate in the product, also because transition rewards are lifted by index.
+				Iterator<Object> iterActions = null;
+				if (modelType == ModelType.DTMC) {
+					iterActions = ((DTMC<Value>) model).getActionsIterator(s_1);
+				} else if (modelType == ModelType.IDTMC) {
+					iterActions = ((IDTMC<Value>) model).getIntervalModel().getActionsIterator(s_1);
+				}
+
 				if (!(model instanceof IntervalModel)) {
 					while (iter.hasNext()) {
 						Map.Entry<Integer, Value> e = iter.next();
@@ -759,14 +775,14 @@ public class LTLModelChecker extends PrismComponent
 
 						switch (modelType) {
 							case DTMC:
-								((DTMCSimple<Value>) prodModel).setProbability(map_1, map_2, prob);
+								((DTMCSimple<Value>) prodModel).addToProbability(map_1, map_2, prob, iterActions.next());
 								break;
 							case MDP:
 							case POMDP:
 							case STPG:
 							case SMG:
 							case CSG:
-								prodDistr.set(map_2, prob);
+								prodDistr.add(map_2, prob);
 								break;
 							default:
 								throw new PrismNotSupportedException("Product construction not implemented for " + modelType + "s");
@@ -781,10 +797,10 @@ public class LTLModelChecker extends PrismComponent
 
 						switch (modelType) {
 							case IDTMC:
-								((IDTMCSimple<Value>) prodModel).setProbability(map_1, map_2, prob);
+								((IDTMCSimple<Value>) prodModel).addToProbability(map_1, map_2, prob, iterActions.next());
 								break;
 							case IMDP:
-								prodDistrIntv.set(map_2, prob);
+								prodDistrIntv.add(map_2, prob);
 								break;
 							default:
 								throw new PrismNotSupportedException("Product construction not implemented for " + modelType + "s");

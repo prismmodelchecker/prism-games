@@ -399,7 +399,7 @@ public class UMBExporter<Value> extends ModelExporter<Value>
 				bitPacking.addVariable(varList.getName(i), varTypeUMB);
 			}
 			bitPacking.padToByteBoundary();
-			umbWriter.addValuationDescription(entity, true, bitPacking);
+			umbWriter.addValuationDescription(entity, areDistinct(statesList), bitPacking);
 
 			// Look up variable info once, rather than for each valuation
 			UMBType.Type[] typesUMB = new UMBType.Type[numVars];
@@ -463,6 +463,22 @@ public class UMBExporter<Value> extends ModelExporter<Value>
 	}
 
 	// Utility methods
+
+	/**
+	 * Are the states/observations in a list all distinct? This may not be true for imported models.
+	 * This is fast for lists that are already sorted, as is usually the case.
+	 */
+	private static boolean areDistinct(List<State> statesList)
+	{
+		List<State> sorted = new ArrayList<>(statesList);
+		Collections.sort(sorted);
+		for (int i = 1; i < sorted.size(); i++) {
+			if (sorted.get(i - 1).equals(sorted.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
 
 	/**
 	 * Convert (continuous numerical) values, supplied via an iterator,

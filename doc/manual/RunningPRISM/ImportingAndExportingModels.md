@@ -262,6 +262,8 @@ but are included in the labels file, this should also be used to designate a par
 Otherwise, state 0 is assumed to be the initial state or,
 if state information is imported, the state in which all variables take their minimum value is used.
 
+For the [symbolic engines](../ConfiguringPRISM/ComputationEngines.md), imported states must all have different variable values.
+
 Use the extension `.all` to import from multiple files containing separate parts of the model, named with appropriate file extensions:
 
 ```shell
@@ -277,6 +279,10 @@ prism poll2.all
 
 Any files can be zipped, and this will be detected by their (`.gz` or `.xz`) filename extension.
 These are decompressed automatically on import.
+
+PRISM reports an error if a file (in either format) is not valid, e.g., if there is a transition to a state that does not exist, or if a probability is negative.
+It also checks that probabilities sum to 1, allowing for some rounding;
+see [Probability/rate checks](../ConfiguringPRISM/OtherOptions.md#probchecks) for how to change this or to disable the check.
 
 ### Efficiency
 

@@ -27,6 +27,7 @@
 
 package symbolic.build;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Vector;
 import java.util.Map.Entry;
@@ -149,6 +150,10 @@ public class ExplicitFiles2MTBDD extends PrismNativeComponent
 		// Tell importer not to fix deadlocks; we do it here
 		importer.setFixDeadlocks(false);
 
+		// Pass on settings for checks on transitions
+		importer.setCheckSums(prism.getDoProbChecks());
+		importer.setSumRoundOff(prism.getSumRoundOff());
+
 		// Build states list, if info is available
 		// (importer can handle case where it is unavailable, but we bypass this)
 		if (importer.providesStates()) {
@@ -166,15 +171,35 @@ public class ExplicitFiles2MTBDD extends PrismNativeComponent
 			statesArray[s] = new int[numVars];
 		}
 		importer.extractStates((s, i, o) -> statesArray[s][i] = varList.encodeToInt(i, o));
+		checkStatesDistinct();
+	}
+
+	/**
+	 * Check that no two states have the same variable values,
+	 * since they would then be the same state in the symbolic model.
+	 */
+	private void checkStatesDistinct() throws PrismException
+	{
+		int[][] sorted = statesArray.clone();
+		Arrays.sort(sorted, Arrays::compare);
+		for (int s = 1; s < numStates; s++) {
+			if (Arrays.equals(sorted[s - 1], sorted[s])) {
+				// Find the indices of the two states, for the error message
+				int s1 = -1, s2 = -1;
+				for (int i = 0; i < numStates; i++) {
+					if (statesArray[i] == sorted[s - 1] || statesArray[i] == sorted[s]) {
+						s2 = s1 == -1 ? s2 : i;
+						s1 = s1 == -1 ? i : s1;
+					}
+				}
+				throw new PrismNotSupportedException("States " + s1 + " and " + s2 + " have the same variable values, which is not supported by the symbolic engines (try the explicit engine instead)");
+			}
+		}
 	}
 
 	/** build model */
 	private Model buildModel() throws PrismException
 	{
-		JDDNode tmp, tmp2;
-		JDDVars ddv;
-		int i;
-
 		// for an mdp, compute the max number of choices in a state
 		if (modelType == ModelType.MDP) {
 			maxNumChoices = importer.computeMaxNumChoices();
@@ -186,21 +211,9 @@ public class ExplicitFiles2MTBDD extends PrismNativeComponent
 		// construct transition matrix from file
 		buildTrans();
 
-		// get rid of any nondet dd variables not needed
-		if (modelType == ModelType.MDP) {
-			tmp = JDD.GetSupport(trans);
-			tmp = JDD.ThereExists(tmp, allDDRowVars);
-			tmp = JDD.ThereExists(tmp, allDDColVars);
-			tmp2 = tmp;
-			ddv = new JDDVars();
-			while (!tmp2.equals(JDD.ONE)) {
-				ddv.addVar(JDD.Var(tmp2.getIndex()));
-				tmp2 = tmp2.getThen();
-			}
-			JDD.Deref(tmp);
-			allDDNondetVars.derefAll();
-			allDDNondetVars = ddv;
-		}
+		// NB: unlike in Modules2MTBDD, there is no need to remove unused nondet dd variables. Choice indices are
+		// encoded over all of them, so the transition matrix only does not depend on one if all choices come in
+		// pairs with the same transitions. These must be kept, since their actions or rewards can differ.
 
 		// 		// print dd variables actually used (support of trans)
 		// 		mainLog.print("\nMTBDD variables used (" + allDDRowVars.n() + "r, " + allDDRowVars.n() + "c");
