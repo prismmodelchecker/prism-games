@@ -28,6 +28,7 @@
 package symbolic.build;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import java.util.HashSet;
@@ -100,7 +101,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 	private JDDVars allDDPlayerVars;	// all dd vars (players)
 	// dds/dd vars - globals
 	private JDDVars globalDDRowVars;	// dd vars for all globals (rows)
-	private JDDVars globalDDColVars;	// dd vars for all globals (cols)
 	// dds/dd vars - modules
 	private JDDVars[] moduleDDRowVars;	// dd vars for each module (rows)
 	private JDDVars[] moduleDDColVars;	// dd vars for each module (cols)
@@ -124,9 +124,12 @@ public class Modules2MTBDD extends PrismNativeComponent
 	
 	// factored form of the update of each command (for each module)
 	private FactoredUpdate[][] factoredUpdates;
-	// for each synchronising action, do some of its commands refer to (next values of)
-	// other modules' variables? (if so, probability/rate sums are checked after synchronisation)
-	private boolean[] synchReadsOtherModulesPrimes;
+	// global variables assigned by some synchronising command and, for each module and synchronising action,
+	// those assigned by commands of other modules that may synchronise with it
+	private BitSet synchGlobals = new BitSet();
+	private BitSet[][] otherModulesGlobals;
+	// those not assigned by the (synchronising) command being translated, whose next values are left open
+	private BitSet openGlobals = new BitSet();
 	
 	// symmetry info
 	private boolean doSymmetry;			// use symmetry reduction
@@ -146,28 +149,38 @@ public class Modules2MTBDD extends PrismNativeComponent
 
 	/** Errors found during translation (e.g. values out of range), and the states they occur in */
 	private ErrorStates errorStates;
-	/** The (factored) update currently being translated (see {@link #translateUpdates}) */
-	private FactoredUpdate.Node updateRoot;
-	/** Variables whose new value may be out of range (or depend on one that may be) in the update being checked by
-	 * {@link #checkPrimedValues}, and so not represented by column variables (just those that matter, i.e., if any selectors refer to primed variables) */
+	/** Variables whose new value may be out of range (or depend on one that may be) in the update being translated,
+	 * and so not represented by column variables. Used where selectors refer to primed variables. */
 	private BitSet maybeOutOfRange = new BitSet();
+	/** Whether to translate all weights in updates as 1, to find all outcomes (see {@link #translateSupport}) */
+	private boolean ignoreWeights = false;
 	/** BDD of all states in which some error occurs (checked against the reachable states) */
 	private JDDNode errorStatesDD;
-	/**
-	 * BDD of the states in which evaluating a guard gives an error: these are errors whether or not
-	 * the command is enabled, or can synchronise, so are not combined through the parallel composition
-	 */
-	private JDDNode guardErrorStates;
-	/**
-	 * While translating a synchronising command whose update refers to the next values of other modules'
-	 * variables: the outcomes with errors found so far (see {@link #addPathErrors}), else null
-	 */
-	private JDDNode deferredErrorOutcomes;
-	// Whether to translate values that are out of range (or errors) as any next value, rather than none
-	// (used to find where some other error occurs: see addPathErrors)
-	private boolean keepOutOfRange = false;
 	/** Maximum number of reachable states with possible errors that are checked explicitly */
 	private static final int MAX_ERROR_STATES_CHECKED = 10;
+
+	/** Combinations of synchronising commands that have cyclic dependencies through primed variables */
+	private List<SynchCycle> synchCycles = new ArrayList<>();
+	/** Maximum number of combinations of commands of an action to check for cyclic dependencies */
+	private static final int MAX_COMBINATIONS_CHECKED = 10000;
+
+	/** A combination of commands synchronising on an action that has a cyclic dependency through primed variables */
+	private static class SynchCycle
+	{
+		/** Index of the action */
+		public final int synchIndex;
+		/** Commands (at most one for each module) */
+		public final List<FactoredUpdate> updates;
+		/** A primed variable in the cycle */
+		public final Expression primedVar;
+
+		public SynchCycle(int synchIndex, List<FactoredUpdate> updates, Expression primedVar)
+		{
+			this.synchIndex = synchIndex;
+			this.updates = updates;
+			this.primedVar = primedVar;
+		}
+	}
 
 	/** Data structure to store mtbdds for a command */
 	private static class CommandDDs
@@ -211,21 +224,111 @@ public class Modules2MTBDD extends PrismNativeComponent
 	}
 
 	/**
+	 * An error in (part of) an update: its description and position, and the outcomes in which it occurs
+	 */
+	private static class UpdateError
+	{
+		/** BDD (over row and column variables) for the outcomes (next values are not constrained for the variable
+		 * whose assigned value has the error, or those assigned by the part whose selector has it) */
+		public JDDNode outcomes;
+		public final String description;
+		public final ASTElement where;
+		/** Is this an error in a selector (weight, condition or range of unif)? These are evaluated
+		 * whatever the weight, as in the explicit engine, unlike assigned values. */
+		public final boolean selector;
+		/** Might this not really occur, because that depends on values out of range? */
+		public final boolean approximate;
+
+		public UpdateError(JDDNode outcomes, String description, ASTElement where, boolean selector, boolean approximate)
+		{
+			this.outcomes = outcomes;
+			this.description = description;
+			this.where = where;
+			this.selector = selector;
+			this.approximate = approximate;
+		}
+	}
+
+	/**
 	 * Data structure used to store mtbdds and related info
-	 * for an update
+	 * for (part of) an update
 	 */
 	private static class UpdateDDs
 	{
-		/** MTBDD for the updates */
-		public JDDNode up;
+		/** MTBDD for the transitions (over row and column variables) */
+		public JDDNode trans;
+		/** The errors, which occur in some outcomes */
+		public final List<UpdateError> errors = new ArrayList<>();
 
-		public UpdateDDs(JDDNode up)
+		public UpdateDDs(JDDNode trans)
 		{
-			this.up = up;
+			this.trans = trans;
 		}
 
-		public void clear() {
-			JDD.DerefNonNull(up);
+		/**
+		 * Add an error in an assigned value, if it occurs in any outcomes.
+		 * <br>[ REFS: <i>none</i>, DEREFS: <i>outcomes</i> ]
+		 */
+		public void addValueError(JDDNode outcomes, String description, ASTElement where)
+		{
+			addError(outcomes, description, where, false, false);
+		}
+
+		/**
+		 * Add an error in a selector, if it occurs in any outcomes.
+		 * <br>[ REFS: <i>none</i>, DEREFS: <i>outcomes</i> ]
+		 * @param approximate Does the selector depend on values that may be out of range?
+		 */
+		public void addSelectorError(JDDNode outcomes, String description, ASTElement where, boolean approximate)
+		{
+			addError(outcomes, description, where, true, approximate);
+		}
+
+		/**
+		 * Add an error from part of this update, which occurs in {@code outcomes} of this one.
+		 * <br>[ REFS: <i>none</i>, DEREFS: <i>outcomes</i> ]
+		 * @param approximate Might it not occur, for a reason not already known from {@code error}?
+		 */
+		public void addError(JDDNode outcomes, UpdateError error, boolean approximate)
+		{
+			addError(outcomes, error.description, error.where, error.selector, error.approximate || approximate);
+		}
+
+		private void addError(JDDNode outcomes, String description, ASTElement where, boolean selector, boolean approximate)
+		{
+			if (outcomes.equals(JDD.ZERO)) {
+				JDD.Deref(outcomes);
+			} else {
+				errors.add(new UpdateError(outcomes, description, where, selector, approximate));
+			}
+		}
+
+		/** Are any of the errors approximate? */
+		public boolean hasApproximateErrors()
+		{
+			return errors.stream().anyMatch(error -> error.approximate);
+		}
+
+		/**
+		 * Get all outcomes (a 0-1 MTBDD), including those with errors.
+		 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
+		 */
+		public JDDNode getOutcomes()
+		{
+			JDDNode dd = JDD.Not(JDD.Equals(trans.copy(), 0.0));
+			for (UpdateError error : errors) {
+				dd = JDD.Or(dd, error.outcomes.copy());
+			}
+			return dd;
+		}
+
+		/** Deref the dds (if not null) */
+		public void clear()
+		{
+			JDD.DerefNonNull(trans);
+			for (UpdateError error : errors) {
+				JDD.Deref(error.outcomes);
+			}
 		}
 	}
 
@@ -244,6 +347,13 @@ public class Modules2MTBDD extends PrismNativeComponent
 		/** BDD (over row and column variables) for outcomes with errors that depend on
 		 * the next values of variables of other components (see {@link CommandDDs#errorOutcomes}) */
 		public JDDNode errorOutcomes;
+		/** For a synchronising action, BDD for the states in which an enabled command assigns each global variable
+		 * (if any do). In other states, {@code trans} leaves the next value of the variable open
+		 * if another component may assign it (see {@link #setUnchanged}). */
+		public java.util.Map<Integer, JDDNode> assigned = new java.util.TreeMap<>();
+		/** For a synchronising action, BDD for the states in which each global variable is assigned
+		 * by enabled commands of two modules that synchronise, which is an error (if there are any). */
+		public java.util.Map<Integer, JDDNode> conflicts = new java.util.TreeMap<>();
 		/** MTBDD for each reward structure */
 		public JDDNode rewards[];
 		/** minimal index of dd vars used for local nondeterminism */
@@ -263,6 +373,8 @@ public class Modules2MTBDD extends PrismNativeComponent
 			JDD.DerefNonNull(trans);
 			JDD.DerefNonNull(errors);
 			JDD.DerefNonNull(errorOutcomes);
+			assigned.values().forEach(JDD::Deref);
+			conflicts.values().forEach(JDD::Deref);
 			JDD.DerefArrayNonNull(rewards);
 		}
 	}
@@ -360,7 +472,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 			// errors in states (e.g. values out of range) are collected during translation
 			// and only reported later if such a state is reachable
 			errorStates = new ErrorStates();
-			guardErrorStates = JDD.Constant(0);
+			errorStatesDD = JDD.Constant(0);
 			
 			// translate modules file into dd
 			translateModules();
@@ -521,14 +633,11 @@ public class Modules2MTBDD extends PrismNativeComponent
 			errorStates.clear();
 			errorStates = null;
 		}
-		JDD.DerefNonNull(errorStatesDD, guardErrorStates);
+		JDD.DerefNonNull(errorStatesDD);
 		errorStatesDD = null;
-		guardErrorStates = null;
 		// deref spare dds
 		if (globalDDRowVars != null)
 			globalDDRowVars.derefAll();
-		if (globalDDColVars != null)
-			globalDDColVars.derefAll();
 		if (moduleDDRowVars != null)
 			JDDVars.derefAllArray(moduleDDRowVars);
 		if (moduleDDColVars != null)
@@ -789,7 +898,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 		// put refs for all globals and all vars in each module together
 		// create arrays
 		globalDDRowVars = new JDDVars();
-		globalDDColVars = new JDDVars();
 		moduleDDRowVars = new JDDVars[numModules];
 		moduleDDColVars = new JDDVars[numModules];
 		for (i = 0; i < numModules; i++) {
@@ -803,7 +911,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 			// if global...
 			if (m == -1) {
 				globalDDRowVars.copyVarsFrom(varDDRowVars[i]);
-				globalDDColVars.copyVarsFrom(varDDColVars[i]);
 			}
 			// otherwise...
 			else {
@@ -922,7 +1029,8 @@ public class Modules2MTBDD extends PrismNativeComponent
 	/**
 	 * Build the factored form of the update of each command, and check that values referring
 	 * to primed variables have no cyclic dependencies, within one command (when it is built)
-	 * and between synchronising commands of different modules (conservatively).
+	 * and find those between synchronising commands of different modules, which are errors
+	 * if the commands are enabled together (for system...endsystem, always).
 	 * (The explicit engine does this just for commands that are enabled instead.)
 	 */
 	private void buildFactoredUpdates() throws PrismException
@@ -956,17 +1064,33 @@ public class Modules2MTBDD extends PrismNativeComponent
 		for (String synch : synchs) {
 			groups.computeIfAbsent(findGroup(group, synch), k -> new ArrayList<>()).add(synch);
 		}
-		for (List<String> synchGroup : groups.values()) {
-			checkNoCyclesForSynchs(synchGroup);
+		if (modulesFile.getSystemDefn() == null) {
+			for (int i = 0; i < numSynchs; i++) {
+				findCyclesForSynch(i);
+			}
+		} else {
+			for (List<String> synchGroup : groups.values()) {
+				checkNoCyclesForSynchs(synchGroup);
+			}
 		}
-		synchReadsOtherModulesPrimes = new boolean[numSynchs];
+		otherModulesGlobals = new BitSet[numModules][numSynchs];
+		for (BitSet[] sets : otherModulesGlobals) {
+			Arrays.setAll(sets, i -> new BitSet());
+		}
 		for (int m = 0; m < numModules; m++) {
-			for (int l = 0; l < factoredUpdates[m].length; l++) {
-				String synch = factoredUpdates[m][l].getCommand().getSynch();
-				if (!"".equals(synch) && !otherModulesPrimedReads(m, factoredUpdates[m][l]).isEmpty()) {
-					// (for all actions it may be renamed to)
-					for (String other : groups.get(findGroup(group, synch))) {
-						synchReadsOtherModulesPrimes[synchs.indexOf(other)] = true;
+			for (FactoredUpdate fu : factoredUpdates[m]) {
+				String synch = fu.getCommand().getSynch();
+				BitSet globals = (BitSet) fu.getRoot().getAssigned().clone();
+				globals.stream().filter(v -> varList.getModule(v) != -1).forEach(globals::clear);
+				if ("".equals(synch) || globals.isEmpty()) {
+					continue;
+				}
+				synchGlobals.or(globals);
+				for (String other : groups.get(findGroup(group, synch))) {
+					for (int m2 = 0; m2 < numModules; m2++) {
+						if (m2 != m) {
+							otherModulesGlobals[m2][synchs.indexOf(other)].or(globals);
+						}
 					}
 				}
 			}
@@ -985,55 +1109,35 @@ public class Modules2MTBDD extends PrismNativeComponent
 	}
 
 	/**
-	 * Get the variables of modules other than {@code m} that an update refers to primed.
+	 * Get the global variables whose next values are left open when translating a command of module {@code m}, because
+	 * it does not assign them but one that it synchronises with may do so.
+	 */
+	private BitSet getOpenGlobals(int m, FactoredUpdate fu)
+	{
+		BitSet globals = new BitSet();
+		String synch = fu.getCommand().getSynch();
+		if (!"".equals(synch)) {
+			globals.or(otherModulesGlobals[m][synchs.indexOf(synch)]);
+			globals.andNot(fu.getRoot().getAssigned());
+		}
+		return globals;
+	}
+
+	/**
+	 * Get the variables that an update of module {@code m} refers to primed but that only other modules
+	 * can assign: the variables of other modules, and global variables that are left open
+	 * (see {@link #getOpenGlobals}).
 	 */
 	private BitSet otherModulesPrimedReads(int m, FactoredUpdate fu)
 	{
 		BitSet reads = (BitSet) fu.getRoot().getPrimedReads().clone();
+		BitSet globals = getOpenGlobals(m, fu);
 		for (int v = reads.nextSetBit(0); v >= 0; v = reads.nextSetBit(v + 1)) {
-			if (varList.getModule(v) == m || varList.getModule(v) == -1) {
+			if (varList.getModule(v) == m || (varList.getModule(v) == -1 && !globals.get(v))) {
 				reads.clear(v);
 			}
 		}
 		return reads;
-	}
-
-	/**
-	 * For synchronising actions whose commands refer to (next values of) other modules' variables,
-	 * the probability/rate sums of commands can only be checked after synchronisation
-	 * (see {@link #checkCommandProbRates}): check that the synchronised transitions lose no outcomes,
-	 * i.e., that an enabled action has some transitions
-	 * and, for DTMCs/MDPs, that the probabilities of each choice sum to a whole number
-	 * (1, or more for overlapping commands in DTMCs).
-	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
-	 */
-	private void checkSynchronisedProbRates(SystemDDs sysDDs) throws PrismException
-	{
-		if (!prism.getDoProbChecks()) {
-			return;
-		}
-		for (int i = 0; i < numSynchs; i++) {
-			if (!synchReadsOtherModulesPrimes[i] || sysDDs.synchs[i] == null) {
-				continue;
-			}
-			ComponentDDs comp = sysDDs.synchs[i];
-			String s = (modelType == ModelType.CTMC) ? "Rates" : "Probabilities";
-			s += " of commands synchronising on \"" + synchs.get(i) + "\"";
-			// states where the action is enabled but no transitions remain
-			JDDNode some = JDD.GreaterThan(comp.trans.copy(), 0);
-			some = thereExistsChoice(JDD.ThereExists(some, allDDColVars));
-			JDDNode lost = JDD.And(JDD.And(thereExistsChoice(comp.guards.copy()), range.copy()), JDD.Not(some));
-			errorStates.add(lost, s + " sum to zero", null);
-			if (modelType != ModelType.CTMC) {
-				// sums of probabilities (for each state and choice) where nonzero
-				JDDNode sum = JDD.SumAbstract(comp.trans.copy(), allDDColVars);
-				JDDNode frac = JDD.Apply(JDD.MINUS, sum.copy(), JDD.MonadicApply(JDD.FLOOR, JDD.Apply(JDD.PLUS, sum.copy(), JDD.Constant(0.5))));
-				JDD.Deref(sum);
-				// states (for some choice) where the fraction is not 0
-				JDDNode notWhole = thereExistsChoice(JDD.Not(JDD.Interval(frac, -PrismUtils.epsilonDouble, PrismUtils.epsilonDouble)));
-				errorStates.add(notWhole, s + " sum to less than one", null);
-			}
-		}
 	}
 
 	/**
@@ -1053,7 +1157,84 @@ public class Modules2MTBDD extends PrismNativeComponent
 		}
 		Expression primedVar = FactoredUpdate.findCycle(updates);
 		if (primedVar != null) {
-			throw new PrismLangException("Possible cyclic dependency between primed variables in updates of commands synchronising on \"" + String.join("\", \"", synchGroup) + "\"", primedVar);
+			throw new PrismLangException(cycleDescription(synchGroup), primedVar);
+		}
+	}
+
+	private static String cycleDescription(List<String> synchGroup)
+	{
+		return "Possible cyclic dependency between primed variables in updates of commands synchronising on \"" + String.join("\", \"", synchGroup) + "\"";
+	}
+
+	/**
+	 * Find the combinations of commands (of different modules) synchronising on the {@code i}th action
+	 * that have cyclic dependencies through primed variables, and add them to {@link #synchCycles}.
+	 * These are errors in states where all of the commands are enabled (see {@link #addSynchCycleErrors}).
+	 * If there are too many combinations to check, any possible cyclic dependency
+	 * between all of the commands is an error.
+	 */
+	private void findCyclesForSynch(int i) throws PrismException
+	{
+		// Only commands that refer to primed variables assigned by others can be in a cycle
+		List<List<FactoredUpdate>> updates = new ArrayList<>();
+		long numCombinations = 1;
+		for (int m = 0; m < numModules; m++) {
+			List<FactoredUpdate> moduleUpdates = new ArrayList<>();
+			for (FactoredUpdate fu : factoredUpdates[m]) {
+				if (fu.getCommand().getSynch().equals(synchs.get(i)) && fu.readsOthersPrimed()) {
+					moduleUpdates.add(fu);
+				}
+			}
+			if (!moduleUpdates.isEmpty()) {
+				updates.add(moduleUpdates);
+				numCombinations = Math.min(numCombinations * (moduleUpdates.size() + 1), MAX_COMBINATIONS_CHECKED + 1);
+			}
+		}
+		if (updates.size() < 2) {
+			return;
+		}
+		if (numCombinations > MAX_COMBINATIONS_CHECKED) {
+			checkNoCyclesForSynchs(List.of(synchs.get(i)));
+			return;
+		}
+		findCyclesForSynchRec(i, updates, 0, new ArrayList<>());
+	}
+
+	/**
+	 * Recursive part of {@link #findCyclesForSynch}: extend the combination {@code chosen}
+	 * with (at most) one of the commands in each element of {@code updates}, from the {@code k}th one.
+	 */
+	private void findCyclesForSynchRec(int i, List<List<FactoredUpdate>> updates, int k, List<FactoredUpdate> chosen)
+	{
+		if (k == updates.size()) {
+			return;
+		}
+		findCyclesForSynchRec(i, updates, k + 1, chosen);
+		for (FactoredUpdate fu : updates.get(k)) {
+			List<FactoredUpdate> extended = new ArrayList<>(chosen);
+			extended.add(fu);
+			Expression primedVar = FactoredUpdate.findCycle(extended);
+			if (primedVar != null) {
+				synchCycles.add(new SynchCycle(i, extended, primedVar));
+			} else {
+				findCyclesForSynchRec(i, updates, k + 1, extended);
+			}
+		}
+	}
+
+	/**
+	 * Record as errors the states where all of the commands of one of the combinations
+	 * in {@link #synchCycles} are enabled (and can synchronise).
+	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
+	 */
+	private void addSynchCycleErrors(SystemDDs sysDDs) throws PrismException
+	{
+		for (SynchCycle cycle : synchCycles) {
+			JDDNode enabled = sysDDs.synchs[cycle.synchIndex].guards.copy();
+			for (FactoredUpdate fu : cycle.updates) {
+				enabled = JDD.And(enabled, translateExpression(fu.getCommand().getGuard()));
+			}
+			errorStates.add(enabled, cycleDescription(List.of(synchs.get(cycle.synchIndex))), cycle.primedVar);
 		}
 	}
 
@@ -1137,12 +1318,11 @@ public class Modules2MTBDD extends PrismNativeComponent
 	
 	private void translateModules() throws PrismException
 	{
-		SystemFullParallel sys;
 		JDDNode tmp;
 		int i;
 		
 		if (modulesFile.getSystemDefn() == null) {
-			sys = new SystemFullParallel();
+			SystemFullParallel sys = new SystemFullParallel();
 			for (i = 0; i < numModules; i++) {
 				sys.addOperand(new SystemModule(moduleNames[i]));
 			}
@@ -1190,13 +1370,19 @@ public class Modules2MTBDD extends PrismNativeComponent
 		
 		// build system recursively (descend parse tree)
 		sysDDs = translateSystemDefnRec(sys, synchMin);
-		checkSynchronisedProbRates(sysDDs);
+		for (ComponentDDs compDDs : sysDDs.synchs) {
+			setUnchanged(compDDs);
+		}
+		addGlobalConflictErrors(sysDDs.ind);
+		for (ComponentDDs compDDs : sysDDs.synchs) {
+			addGlobalConflictErrors(compDDs);
+		}
+		addSynchCycleErrors(sysDDs);
 		
-		// collect the states with errors: from each action, and from the checks after synchronisation
+		// collect the states with errors (after those in guards): from each action, and from the checks after synchronisation
 		// (including the outcomes with errors that are only known after synchronisation)
-		errorStatesDD = JDD.Or(errorStates.takeStates(), sysDDs.ind.errors);
-		errorStatesDD = JDD.Or(errorStatesDD, guardErrorStates);
-		guardErrorStates = JDD.Constant(0);
+		errorStatesDD = JDD.Or(errorStatesDD, errorStates.takeStates());
+		errorStatesDD = JDD.Or(errorStatesDD, sysDDs.ind.errors);
 		errorStatesDD = JDD.Or(errorStatesDD, JDD.ThereExists(sysDDs.ind.errorOutcomes, allDDColVars));
 		for (i = 0; i < numSynchs; i++) {
 			errorStatesDD = JDD.Or(errorStatesDD, sysDDs.synchs[i].errors);
@@ -1650,6 +1836,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 			if (sys.containsAction(synchs.get(i))) {
 				
 				// move these transitions into the independent bit
+				setUnchanged(sysDDs1.synchs[i]);
 				sysDDs.ind = combineComponentDDs(sysDDs.ind, sysDDs1.synchs[i]);
 				
 				// create empty mtbdd for action
@@ -1777,6 +1964,18 @@ public class Modules2MTBDD extends PrismNativeComponent
 			JDDNode out2 = allOutcomes(compDDs2);
 			compDDs.errorOutcomes = JDD.Or(JDD.And(compDDs1.errorOutcomes, out2), JDD.And(compDDs2.errorOutcomes, out1));
 		}
+		// it is an error if both parts assign the same global variable
+		compDDs.conflicts = combineStates(compDDs1.conflicts, compDDs2.conflicts);
+		for (int v : compDDs1.assigned.keySet()) {
+			if (compDDs2.assigned.containsKey(v)) {
+				JDDNode both = JDD.And(compDDs1.assigned.get(v).copy(), compDDs2.assigned.get(v).copy());
+				compDDs.conflicts.merge(v, both, JDD::Or);
+			}
+		}
+		compDDs.assigned = combineStates(compDDs1.assigned, compDDs2.assigned);
+		// (for both of these too, both parts must be enabled)
+		compDDs.conflicts.replaceAll((v, dd) -> JDD.And(dd, compDDs.guards.copy()));
+		compDDs.assigned.replaceAll((v, dd) -> JDD.And(dd, compDDs.guards.copy()));
 		// compute new min/max
 		compDDs.min = (compDDs1.min < compDDs2.min) ? compDDs1.min : compDDs2.min;
 		compDDs.max = (compDDs1.max > compDDs2.max) ? compDDs1.max : compDDs2.max;
@@ -1848,6 +2047,15 @@ public class Modules2MTBDD extends PrismNativeComponent
 		// create object to store result
 		compDDs = new ComponentDDs();
 		
+		// global variables assigned by one part are unchanged by the other
+		for (int g : synchGlobals.stream().toArray()) {
+			JDDNode assigned1 = compDDs1.assigned.getOrDefault(g, JDD.ZERO);
+			JDDNode assigned2 = compDDs2.assigned.getOrDefault(g, JDD.ZERO);
+			setUnchanged(compDDs1, g, JDD.And(assigned2.copy(), JDD.Not(assigned1.copy())));
+			setUnchanged(compDDs2, g, JDD.And(assigned1.copy(), JDD.Not(assigned2.copy())));
+		}
+		compDDs.assigned = combineStates(compDDs1.assigned, compDDs2.assigned);
+		compDDs.conflicts = combineStates(compDDs1.conflicts, compDDs2.conflicts);
 		// errors of either part
 		compDDs.errors = JDD.Or(compDDs1.errors, compDDs2.errors);
 		compDDs.errorOutcomes = JDD.Or(compDDs1.errorOutcomes, compDDs2.errorOutcomes);
@@ -1860,17 +2068,16 @@ public class Modules2MTBDD extends PrismNativeComponent
 			compDDs.max = 0;
 		}
 		// if there's nondeterminism, but one part is empty, it's also easy
+		// (its guards are still needed, e.g., to find errors in states where commands are enabled)
 		else if (compDDs1.trans.equals(JDD.ZERO)) {
-			JDD.Deref(compDDs1.guards);
-			compDDs.guards = compDDs2.guards;
+			compDDs.guards = JDD.Or(compDDs1.guards, compDDs2.guards);
 			JDD.Deref(compDDs1.trans);
 			compDDs.trans = compDDs2.trans;
 			compDDs.min = compDDs2.min;
 			compDDs.max = compDDs2.max;
 		}
 		else if (compDDs2.trans.equals(JDD.ZERO)) {
-			JDD.Deref(compDDs2.guards);
-			compDDs.guards = compDDs1.guards;
+			compDDs.guards = JDD.Or(compDDs1.guards, compDDs2.guards);
 			JDD.Deref(compDDs2.trans);
 			compDDs.trans = compDDs1.trans;
 			compDDs.min = compDDs1.min;
@@ -1914,6 +2121,51 @@ public class Modules2MTBDD extends PrismNativeComponent
 		return compDDs;
 	}
 	
+	/**
+	 * Get the union, for each global variable, of the states stored for two components
+	 * (see {@link ComponentDDs#assigned} and {@link ComponentDDs#conflicts}).
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>states1, states2</i> ]
+	 */
+	private java.util.Map<Integer, JDDNode> combineStates(java.util.Map<Integer, JDDNode> states1, java.util.Map<Integer, JDDNode> states2)
+	{
+		states2.forEach((v, dd) -> states1.merge(v, dd, JDD::Or));
+		return states1;
+	}
+
+	/**
+	 * Record as errors the states where modules that synchronise assign the same global variable,
+	 * once a component has been composed with all others (see {@link ComponentDDs#conflicts}).
+	 */
+	private void addGlobalConflictErrors(ComponentDDs compDDs)
+	{
+		compDDs.conflicts.forEach((v, dd) -> errorStates.add(dd, "Global variable \"" + varList.getName(v) + "\" is modified by two modules that synchronise", null));
+		compDDs.conflicts.clear();
+	}
+
+	/**
+	 * Make global variables unchanged by the transitions of a component that leave them open,
+	 * i.e., where it assigns them in no enabled command (see {@link ComponentDDs#assigned}),
+	 * because it will not be synchronised with any others.
+	 */
+	private void setUnchanged(ComponentDDs compDDs)
+	{
+		for (int v : synchGlobals.stream().toArray()) {
+			JDDNode assigned = compDDs.assigned.containsKey(v) ? compDDs.assigned.remove(v) : JDD.Constant(0);
+			setUnchanged(compDDs, v, JDD.Not(assigned));
+		}
+	}
+
+	/**
+	 * Make global variable {@code v} unchanged by the transitions of a component from the states {@code states}.
+	 * <br>[ REFS: <i>none</i>, DEREFS: <i>states</i> ]
+	 */
+	private void setUnchanged(ComponentDDs compDDs, int v, JDDNode states)
+	{
+		JDDNode unchanged = JDD.Or(JDD.Not(states), varIdentities[v].copy());
+		compDDs.trans = JDD.Times(compDDs.trans, unchanged.copy());
+		compDDs.errorOutcomes = JDD.And(compDDs.errorOutcomes, unchanged);
+	}
+
 	// translate a single module to a dd
 	// for a given synchronizing action ("" = none)
 	
@@ -1958,6 +2210,28 @@ public class Modules2MTBDD extends PrismNativeComponent
 			}
 		}
 
+		// find the states where some command assigns each global variable:
+		// there, commands that do not assign it leave it unchanged
+		java.util.Map<Integer, JDDNode> assigned = new java.util.TreeMap<>();
+		if (!"".equals(synch)) {
+			for (int v : synchGlobals.stream().toArray()) {
+				JDDNode states = JDD.Constant(0);
+				for (l = 0; l < numCommands; l++) {
+					if (factoredUpdates[m][l].getRoot().getAssigned().get(v)) {
+						states = JDD.Or(states, commandsDDs[l].guard.copy());
+					}
+				}
+				for (l = 0; l < numCommands; l++) {
+					if (!factoredUpdates[m][l].getRoot().getAssigned().get(v)) {
+						JDDNode unchanged = JDD.Or(JDD.Not(states.copy()), varIdentities[v].copy());
+						commandsDDs[l].up = JDD.Times(commandsDDs[l].up, unchanged.copy());
+						commandsDDs[l].errorOutcomes = JDD.And(commandsDDs[l].errorOutcomes, unchanged);
+					}
+				}
+				assigned.put(v, states);
+			}
+		}
+
 		// combine guard/updates dds for each command
 		if (modelType == ModelType.DTMC) {
 			compDDs = combineCommandsProb(m, commandsDDs);
@@ -1968,6 +2242,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 		} else {
 			throw new PrismException("Unknown model type");
 		}
+		compDDs.assigned = assigned;
 
 		// deref guards/updates
 		for (CommandDDs c : commandsDDs) {
@@ -1996,7 +2271,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 			throw e;
 		}
 		errorStates.addSource(guardErrors.copy(), EXPRESSION_ERROR, command.getGuard(), false);
-		guardErrorStates = JDD.Or(guardErrorStates, guardErrors);
+		errorStatesDD = JDD.Or(errorStatesDD, guardErrors);
 		// check for false guard
 		if (guardDD.equals(JDD.ZERO)) {
 			// display a warning (unless guard is "false", in which case was probably intentional
@@ -2015,8 +2290,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 			UpdateDDs up = null;
 			boolean synch = !"".equals(command.getSynch());
 			// next values of other modules' variables: unchanged for an independent command,
-			// so use their current values; for a synchronising command, the sums of
-			// probabilities/rates are only known after synchronisation (checked there)
+			// so use their current values; for a synchronising command, only known after synchronisation
 			boolean otherModulesPrimes = !otherModulesPrimedReads(m, factoredUpdates[m][l]).isEmpty();
 			if (otherModulesPrimes && !synch) {
 				JDDVars[] colVars = varDDColVars.clone();
@@ -2027,33 +2301,35 @@ public class Modules2MTBDD extends PrismNativeComponent
 				}
 				expr2mtbdd.setVarDDColVarsForPrimes(colVars);
 			}
-			// errors in the update only matter where the guard is true
-			errorStates.pushContext(guardDD.copy());
-			// (errors in outcomes that depend on the next values of other modules' variables
-			// are only known after synchronisation)
-			if (otherModulesPrimes && synch) {
-				deferredErrorOutcomes = JDD.Constant(0);
-			}
+			openGlobals = getOpenGlobals(m, factoredUpdates[m][l]);
+			errorOutcomesDD = JDD.Constant(0);
 			try {
-				up = translateUpdates(m, l, command, synch, guardDD);
-				up.up = JDD.Times(up.up, guardDD.copy());
-				upDD = up.up.copy();
-				checkCommandProbRates(m, module, l, command, guardDD, upDD, otherModulesPrimes && synch);
+				up = translateUpdates(m, l, command, guardDD);
+				upDD = JDD.Times(up.trans.copy(), guardDD.copy());
+				for (UpdateError error : up.errors) {
+					JDDNode states = JDD.ThereExists(error.outcomes.copy(), allDDColVars);
+					if (otherModulesPrimes && synch) {
+						// (which outcomes occur is only known after synchronisation)
+						errorStates.addSource(states, error.description, error.where, error.approximate);
+						errorOutcomesDD = JDD.Or(errorOutcomesDD, error.outcomes.copy());
+					} else {
+						errorStates.add(states, error.description, error.where, error.approximate);
+					}
+				}
+				if (modelType == ModelType.CTMC && prism.getDoProbChecks()) {
+					checkCommandRates(module.getName(), l, command, guardDD, upDD);
+				}
 			} catch (Throwable e) {
-				JDD.DerefNonNull(guardDD, upDD);
-				JDD.DerefNonNull(deferredErrorOutcomes);
-				deferredErrorOutcomes = null;
+				JDD.DerefNonNull(guardDD, upDD, errorOutcomesDD);
 				throw e;
 			} finally {
-				errorStates.popContext();
+				openGlobals = new BitSet();
 				expr2mtbdd.setVarDDColVarsForPrimes(varDDColVars);
 				if (up != null) {
 					up.clear();
 				}
 			}
 			errorsDD = errorStates.takeStates();
-			errorOutcomesDD = deferredErrorOutcomes == null ? JDD.Constant(0) : deferredErrorOutcomes;
-			deferredErrorOutcomes = null;
 		}
 
 		// for an SMG, check which player owns the action/module and add player encoding
@@ -2079,56 +2355,17 @@ public class Modules2MTBDD extends PrismNativeComponent
 	}
 
 	/**
-	 * Check the probabilities/rates of a command for errors, recording the states
-	 * in which they occur in {@link #errorStates} (in the current context, i.e., the guard).
+	 * Check the total rate of a command of a CTMC (individual weights, and the sums of probabilities,
+	 * are checked in {@link #translateSum}), recording the states with errors in {@link #errorStates}.
 	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
-	 * @param m the module index
-	 * @param module the Module AST element
-	 * @param l the command index (inside the module)
-	 * @param command the Command AST element
-	 * @param guardDD the guard dd
-	 * @param upDD the update dd
-	 * @param sumsAfterSynch whether sums are checked after synchronisation instead (see {@link #checkSynchronisedProbRates}), so are not checked for being too low here
 	 */
-	private void checkCommandProbRates(int m, parser.ast.Module module, int l, Command command, JDDNode guardDD, JDDNode upDD, boolean sumsAfterSynch) throws PrismLangException
+	private void checkCommandRates(String moduleName, int l, Command command, JDDNode guardDD, JDDNode upDD)
 	{
-		String s = ((modelType == ModelType.CTMC) ? "Rates" : "Probabilities") + " in command " + (l+1) + " of module \"" + module.getName() + "\"";
-		// are all probs/rates non-negative?
-		JDDNode negative = JDD.ThereExists(JDD.LessThan(upDD.copy(), 0), allDDColVars);
-		errorStates.add(negative, s + " are negative", command);
-		// only do remaining checks if 'doprobchecks' flag is set
-		if (prism.getDoProbChecks()) {
-			// sum probs/rates in updates
-			JDDNode sum = JDD.SumAbstract(upDD.copy(), moduleDDColVars[m]);
-			sum = JDD.SumAbstract(sum, globalDDColVars);
-			sum = JDD.Times(sum, guardDD.copy());
-			// check sums for NaNs
-			JDDNode nan = JDD.Not(JDD.Interval(sum.copy(), Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY));
-			errorStates.add(nan, s + " have errors (NaN). Check for zeros in divide or modulo operations", command);
-			if (modelType != ModelType.CTMC) {
-				// check sums are 1 (ish) for dtmcs/mdps
-				// (sums less than one are not checked if values refer to the next values of other
-				// modules' variables, when some combinations of those may not occur: then checked
-				// after synchronisation)
-				double eps = PrismUtils.epsilonDouble;
-				if (!sumsAfterSynch) {
-					JDDNode low = JDD.LessThan(sum.copy(), 1.0 - eps);
-					errorStates.add(low, s + " sum to less than one", command);
-				}
-				JDDNode high = JDD.GreaterThan(sum.copy(), 1.0 + eps);
-				errorStates.add(high, s + " sum to more than one", command);
-			} else {
-				// check sums are positive and finite for ctmcs
-				// (note can't sum to less than zero - already checked for negative rates above)
-				if (!sumsAfterSynch) {
-					JDDNode zero = JDD.Equals(sum.copy(), 0.0);
-					errorStates.add(zero, s + " sum to zero", command);
-				}
-				JDDNode inf = JDD.Equals(sum.copy(), Double.POSITIVE_INFINITY);
-				errorStates.add(inf, s + " sum to infinity", command);
-			}
-			JDD.Deref(sum);
-		}
+		String s = "Rates in command " + (l+1) + " of module \"" + moduleName + "\"";
+		JDDNode some = JDD.ThereExists(JDD.GreaterThan(upDD.copy(), 0), allDDColVars);
+		errorStates.add(JDD.And(guardDD.copy(), JDD.Not(some)), s + " sum to zero", command);
+		JDDNode inf = JDD.ThereExists(notFinite(upDD.copy()), allDDColVars);
+		errorStates.add(JDD.And(guardDD.copy(), inf), s + " are not finite", command);
 	}
 
 	/**
@@ -2408,48 +2645,37 @@ public class Modules2MTBDD extends PrismNativeComponent
 
 	/**
 	 * Translate the update part of a command, via its factored form ({@link FactoredUpdate}).
+	 * The next values of variables of this module (and global ones, except for {@link #openGlobals})
+	 * that are not assigned are unchanged, in both the transitions and the outcomes with errors.
 	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
 	 * @param m the module index
 	 * @param l the command index inside the module
 	 * @param command the command
-	 * @param synch true if this command is synchronising (named action)
 	 * @param guard the guard
 	 */
-	private UpdateDDs translateUpdates(int m, int l, Command command, boolean synch, JDDNode guard) throws PrismException
+	private UpdateDDs translateUpdates(int m, int l, Command command, JDDNode guard) throws PrismException
 	{
-		FactoredUpdate fu = factoredUpdates[m][l];
-		FactoredUpdate.Node root = fu.getRoot();
-		updateRoot = root;
-		JDDNode dd;
+		FactoredUpdate.Node root = factoredUpdates[m][l].getRoot();
 		// For a weighted sum of updates (the usual case), warn about terms that do nothing
-		if (root instanceof FactoredUpdate.Sum && command.getUpdate() instanceof UpdateWeightedSum) {
-			dd = translateSum(m, (FactoredUpdate.Sum) root, synch, guard, l, (UpdateWeightedSum) command.getUpdate());
-		} else {
-			dd = translateNode(m, root, synch, guard);
-			if (dd.equals(JDD.ZERO)) {
-				warnUpdateDoesNothing(m, l, 0, command.getUpdate());
-			}
+		boolean isSum = root instanceof FactoredUpdate.Sum && command.getUpdate() instanceof UpdateWeightedSum;
+		maybeOutOfRange = new BitSet();
+		UpdateDDs up = isSum ? translateSum(m, (FactoredUpdate.Sum) root, guard, l, (UpdateWeightedSum) command.getUpdate()) : translateNode(m, root, guard);
+		if (!isSum && up.trans.equals(JDD.ZERO)) {
+			warnUpdateDoesNothing(m, l, 0, command.getUpdate());
 		}
-		try {
-			maybeOutOfRange = new BitSet();
-			if (!root.getSelectorPrimedReads().isEmpty()) {
-				// (repeat until no more are added, for those that depend on others)
-				int n;
-				do {
-					n = maybeOutOfRange.cardinality();
-					findMaybeOutOfRange(root, guard);
-				} while (maybeOutOfRange.cardinality() > n);
-			}
-			checkPrimedValues(m, root, root, false, false, synch, guard);
-		} catch (Exception|StackOverflowError e) {
-			JDD.Deref(dd);
-			throw e;
+		// If selectors refer to primed variables, repeat this until all variables
+		// that may be out of range are known, since errors are combined differently for them
+		int n = 0;
+		while (!root.getSelectorPrimedReads().isEmpty() && maybeOutOfRange.cardinality() > n) {
+			n = maybeOutOfRange.cardinality();
+			up.clear();
+			up = translateNode(m, root, guard);
 		}
-		// If a variable from this module or a global variable
-		// is not assigned in this update, it does not change value,
-		// so multiply by its identity matrix
-		dd = timesIdentities(m, dd, root.getAssigned());
-		return new UpdateDDs(dd);
+		up.trans = timesIdentities(m, up.trans, root.getAssigned());
+		for (UpdateError error : up.errors) {
+			error.outcomes = timesIdentities(m, error.outcomes, root.getAssigned());
+		}
+		return up;
 	}
 
 	/**
@@ -2457,310 +2683,300 @@ public class Modules2MTBDD extends PrismNativeComponent
 	 * The result only constrains the variables that the node assigns.
 	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
 	 */
-	private JDDNode translateNode(int m, FactoredUpdate.Node node, boolean synch, JDDNode guard) throws PrismException
+	private UpdateDDs translateNode(int m, FactoredUpdate.Node node, JDDNode guard) throws PrismException
 	{
 		if (node instanceof FactoredUpdate.Leaf) {
-			return translateAssignment(m, ((FactoredUpdate.Leaf) node).assignment, synch, guard);
+			return translateAssignment(m, (FactoredUpdate.Leaf) node, guard);
 		} else if (node instanceof FactoredUpdate.Unif) {
-			return translateUnif(m, (FactoredUpdate.Unif) node, synch, guard);
+			return translateUnif(m, (FactoredUpdate.Unif) node, guard);
 		} else if (node instanceof FactoredUpdate.Product) {
-			// take product of factors
-			FactoredUpdate.Product product = (FactoredUpdate.Product) node;
-			JDDNode dd = JDD.Constant(1);
-			for (FactoredUpdate.Node factor : product.factors) {
-				// (if the weight of another factor may be zero, errors in values of this one
-				// are not recorded here but by checkPrimedValues)
-				boolean otherMayBeZero = otherFactorMayBeZero(product, factor);
-				if (otherMayBeZero) {
-					errorStates.pushWeightContext(JDD.Constant(0));
-				}
-				try {
-					dd = JDD.Times(dd, translateNode(m, factor, synch, guard));
-				} catch (Exception|StackOverflowError e) {
-					JDD.Deref(dd);
-					throw e;
-				} finally {
-					if (otherMayBeZero) {
-						errorStates.popContext();
-					}
-				}
-			}
-			return dd;
+			return translateProduct(m, (FactoredUpdate.Product) node, guard);
 		} else if (node instanceof FactoredUpdate.Sum) {
-			return translateSum(m, (FactoredUpdate.Sum) node, synch, guard, -1, null);
+			return translateSum(m, (FactoredUpdate.Sum) node, guard, -1, null);
 		} else if (node instanceof FactoredUpdate.Cond) {
-			FactoredUpdate.Cond cond = (FactoredUpdate.Cond) node;
-			JDDNode condDD = null, thenDD = null, elseDD = null;
-			try {
-				condDD = translateExpression(cond.condition);
-				// errors in each branch only matter where it is taken
-				// (unless the condition refers to primed variables: then this depends on the next values,
-				// so errors in the branches are not recorded here but by checkPrimedValues)
-				boolean rowsOnly = dependsOnRowVarsOnly(condDD);
-				// errors in the condition itself (evaluated whatever the weight, like other selectors)
-				addExpressionErrors(cond.condition, true);
-				errorStates.pushContext(rowsOnly ? condDD.copy() : JDD.Constant(0));
-				try {
-					thenDD = timesIdentities(m, translateNode(m, cond.thenNode, synch, guard), cond.thenNode.getAssigned(), node.getAssigned());
-				} finally {
-					errorStates.popContext();
-				}
-				errorStates.pushContext(rowsOnly ? JDD.Not(condDD.copy()) : JDD.Constant(0));
-				try {
-					elseDD = timesIdentities(m, translateNode(m, cond.elseNode, synch, guard), cond.elseNode.getAssigned(), node.getAssigned());
-				} finally {
-					errorStates.popContext();
-				}
-			} catch (Exception|StackOverflowError e) {
-				JDD.DerefNonNull(condDD, thenDD, elseDD);
-				throw e;
-			}
-			return JDD.ITE(condDD, thenDD, elseDD);
+			return translateCond(m, (FactoredUpdate.Cond) node, guard);
 		}
 		throw new PrismLangException("Unsupported update");
 	}
 
 	/**
-	 * Might the total weight of one of the factors of {@code product} other than {@code factor} be zero?
-	 * If so, the values assigned by {@code factor} may not occur. This is only possible for
-	 * weighted sums that are not required to sum to one, e.g., of rates.
+	 * Translate a product in the factored form of an update. An error in one factor
+	 * occurs in the outcomes where the others have some outcome too (perhaps also with an error).
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
 	 */
-	private boolean otherFactorMayBeZero(FactoredUpdate.Product product, FactoredUpdate.Node factor)
+	private UpdateDDs translateProduct(int m, FactoredUpdate.Product product, JDDNode guard) throws PrismException
 	{
-		return product.factors.stream().anyMatch(f -> f != factor && mayBeZero(f));
-	}
-
-	/**
-	 * Might the total weight of (a part of) an update be zero (see {@link #otherFactorMayBeZero})?
-	 */
-	private boolean mayBeZero(FactoredUpdate.Node node)
-	{
-		if (node instanceof FactoredUpdate.Product) {
-			return ((FactoredUpdate.Product) node).factors.stream().anyMatch(this::mayBeZero);
-		} else if (node instanceof FactoredUpdate.Sum) {
-			FactoredUpdate.Sum sum = (FactoredUpdate.Sum) node;
-			return !(sum.needsSumCheck(updateRoot, modelType) && prism.getDoProbChecks()) || sum.terms.stream().anyMatch(this::mayBeZero);
-		} else if (node instanceof FactoredUpdate.Cond) {
-			return mayBeZero(((FactoredUpdate.Cond) node).thenNode) || mayBeZero(((FactoredUpdate.Cond) node).elseNode);
-		}
-		return false;
-	}
-
-	/**
-	 * Add to {@link #maybeOutOfRange} the variables assigned in {@code node} whose new value
-	 * may be out of range where the guard is true, or refers to a variable already there.
-	 */
-	private void findMaybeOutOfRange(FactoredUpdate.Node node, JDDNode guard) throws PrismException
-	{
-		if (node instanceof FactoredUpdate.Leaf || node instanceof FactoredUpdate.Unif) {
-			int v = node.getAssigned().nextSetBit(0);
-			if (maybeOutOfRange.get(v)) {
-				return;
+		int n = product.factors.size();
+		UpdateDDs up = new UpdateDDs(JDD.Constant(1));
+		UpdateDDs[] factors = new UpdateDDs[n];
+		// outcomes of each factor, as combined with errors in values and selectors of others (if needed)
+		JDDNode[] outcomes = new JDDNode[n], support = new JDDNode[n];
+		try {
+			for (int i = 0; i < n; i++) {
+				factors[i] = translateNode(m, product.factors.get(i), guard);
+				up.trans = JDD.Times(up.trans, factors[i].trans.copy());
 			}
-			if (node.getPrimedReads().intersects(maybeOutOfRange)) {
-				maybeOutOfRange.set(v);
-				return;
-			}
-			JDDNode outOfRange;
-			if (node instanceof FactoredUpdate.Leaf) {
-				JDDNode value = translateExpression(((FactoredUpdate.Leaf) node).assignment.getValue());
-				outOfRange = JDD.Not(JDD.Interval(value, varList.getLow(v), varList.getHigh(v)));
-			} else {
-				FactoredUpdate.Unif unif = (FactoredUpdate.Unif) node;
-				JDDNode low = translateExpression(unif.range.getLow());
-				JDDNode high;
-				try {
-					high = translateExpression(unif.range.getHigh());
-				} catch (Exception|StackOverflowError e) {
-					JDD.Deref(low);
-					throw e;
+			for (int i = 0; i < n; i++) {
+				for (UpdateError error : factors[i].errors) {
+					JDDNode dd = error.outcomes.copy();
+					boolean approximate = false;
+					for (int j = 0; j < n && !dd.equals(JDD.ZERO); j++) {
+						FactoredUpdate.Node other = product.factors.get(j);
+						if (j == i) {
+							continue;
+						} else if (error.selector && !ignoreWeights) {
+							if (support[j] == null) {
+								support[j] = translateSupport(m, other, guard);
+							}
+							dd = JDD.And(dd, support[j].copy());
+						} else if (!other.getSelectorPrimedReads().intersects(maybeOutOfRange)) {
+							if (outcomes[j] == null) {
+								outcomes[j] = factors[j].getOutcomes();
+							}
+							dd = JDD.And(dd, outcomes[j].copy());
+							approximate |= factors[j].hasApproximateErrors();
+						} else {
+							approximate = true;
+						}
+					}
+					up.addError(dd, error, approximate);
 				}
-				outOfRange = unifOutOfRange(v, low, high);
 			}
-			if (JDD.AreIntersecting(outOfRange, guard)) {
-				maybeOutOfRange.set(v);
+			return up;
+		} catch (Exception|StackOverflowError e) {
+			up.clear();
+			throw e;
+		} finally {
+			for (UpdateDDs factor : factors) {
+				if (factor != null) {
+					factor.clear();
+				}
 			}
-			JDD.Deref(outOfRange);
-		} else if (node instanceof FactoredUpdate.Product) {
-			for (FactoredUpdate.Node factor : ((FactoredUpdate.Product) node).factors) {
-				findMaybeOutOfRange(factor, guard);
-			}
-		} else if (node instanceof FactoredUpdate.Sum) {
-			for (FactoredUpdate.Node term : ((FactoredUpdate.Sum) node).terms) {
-				findMaybeOutOfRange(term, guard);
-			}
-		} else if (node instanceof FactoredUpdate.Cond) {
-			findMaybeOutOfRange(((FactoredUpdate.Cond) node).thenNode, guard);
-			findMaybeOutOfRange(((FactoredUpdate.Cond) node).elseNode, guard);
+			JDD.DerefArrayNonNull(outcomes);
+			JDD.DerefArrayNonNull(support);
 		}
 	}
 
 	/**
-	 * Check the parts of the factored update {@code root} whose errors depend on the next values
-	 * of variables. These are values (or bounds of uniform choices) and selectors (weights) that refer
-	 * to primed variables, and values and selectors in parts of the update that are only used for some
-	 * next values: values in branches of conditions or terms of sums whose condition or weight refers to
-	 * primed variables, and selectors in branches of such conditions (selectors are evaluated whatever
-	 * the weight, as in the explicit engine). Values are also checked here if they are multiplied by a part of
-	 * the update whose weight may be zero (see {@link #otherFactorMayBeZero}).
-	 * They are checked for the states satisfying the guard and the next values that actually occur
-	 * with them (see {@link #translatePathTo}): that assigned values are in range, that the ranges
-	 * of uniform choices x'=unif([a..b]) are nonempty, that weights are finite and non-negative (before they are
-	 * multiplied by others, so that two cannot cancel out) and that each distribution sums to one
-	 * (see {@link FactoredUpdate.Sum#needsSumCheck}). Errors are recorded in {@link #errorStates}
-	 * or, if they depend on the next values of other modules' variables, in {@link #deferredErrorOutcomes}.
-	 * (Other values and selectors are checked by {@link #translateAssignment}, {@link #translateUnif}
-	 * and {@link #translateSum}.)
-	 * Otherwise, the outcomes with such values would just be dropped,
-	 * which, for CTMCs, may not be detected by the check that the rates sum to something positive.
-	 * @param node the node to search for values and selectors to check
-	 * @param checkPath whether values in {@code node} are only used for some outcomes: the path from {@code root} to it has conditions or weights that refer to primed variables, or factors whose weight may be zero
-	 * @param condPathPrimed whether the path from {@code root} to {@code node} has conditions that refer to primed variables
+	 * Get the outcomes of a node of the factored form of an update (a 0-1 MTBDD),
+	 * whatever their weights, including those with errors.
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
 	 */
-	private void checkPrimedValues(int m, FactoredUpdate.Node root, FactoredUpdate.Node node, boolean checkPath, boolean condPathPrimed, boolean synch, JDDNode guard) throws PrismException
+	private JDDNode translateSupport(int m, FactoredUpdate.Node node, JDDNode guard) throws PrismException
 	{
-		if (node instanceof FactoredUpdate.Leaf) {
-			ExpressionAssignment assign = ((FactoredUpdate.Leaf) node).assignment;
-			if (!checkPath && FactoredUpdate.getPrimedVars(assign.getValue()).isEmpty()) {
-				return;
+		ignoreWeights = true;
+		try {
+			UpdateDDs up = translateNode(m, node, guard);
+			JDDNode support = up.getOutcomes();
+			up.clear();
+			return support;
+		} finally {
+			ignoreWeights = false;
+		}
+	}
+
+	/**
+	 * Translate a ?: in the factored form of an update.
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
+	 */
+	private UpdateDDs translateCond(int m, FactoredUpdate.Cond cond, JDDNode guard) throws PrismException
+	{
+		JDDNode condDD = translateExpression(cond.condition);
+		UpdateDDs thenUp = null, elseUp = null;
+		UpdateDDs up = new UpdateDDs(null);
+		try {
+			// is the branch taken not known, where this depends on values out of range?
+			boolean unknown = cond.condReads.intersects(maybeOutOfRange);
+			up.addSelectorError(JDD.And(translateErrors(cond.condition), guard.copy()), EXPRESSION_ERROR, cond.condition, unknown);
+			thenUp = translateNode(m, cond.thenNode, guard);
+			elseUp = translateNode(m, cond.elseNode, guard);
+			JDDNode thenDD = timesIdentities(thenUp.trans.copy(), cond.thenNode.getAssigned(), cond.getAssigned());
+			JDDNode elseDD = timesIdentities(elseUp.trans.copy(), cond.elseNode.getAssigned(), cond.getAssigned());
+			up.trans = JDD.ITE(condDD.copy(), thenDD, elseDD);
+			// errors in each branch only matter where it is taken
+			for (UpdateError error : thenUp.errors) {
+				JDDNode dd = timesIdentities(error.outcomes.copy(), cond.thenNode.getAssigned(), cond.getAssigned());
+				up.addError(unknown && !error.selector ? dd : JDD.And(dd, condDD.copy()), error, unknown);
 			}
-			// (errors in subexpressions may not be visible in the value itself)
-			if (mayHideErrors(assign.getValue())) {
-				addPathExpressionErrors(m, root, node, assign.getValue(), checkPath, true, synch, guard);
+			for (UpdateError error : elseUp.errors) {
+				JDDNode dd = timesIdentities(error.outcomes.copy(), cond.elseNode.getAssigned(), cond.getAssigned());
+				up.addError(unknown && !error.selector ? dd : JDD.And(dd, JDD.Not(condDD.copy())), error, unknown);
 			}
-			int v = varList.getIndex(assign.getVarName());
-			JDDNode value = translateExpression(assign.getValue());
-			// (primes in the value may just refer to unchanged variables of other modules)
-			if (!checkPath && dependsOnRowVarsOnly(value)) {
-				JDD.Deref(value);
-				return;
+			return up;
+		} catch (Exception|StackOverflowError e) {
+			up.clear();
+			throw e;
+		} finally {
+			JDD.Deref(condDD);
+			if (thenUp != null) {
+				thenUp.clear();
 			}
-			int low = varList.getLow(v), high = varList.getHigh(v);
-			JDDNode outOfRange = JDD.Times(JDD.Not(JDD.Interval(value, low, high)), guard.copy());
-			addPathErrors(m, root, node, outOfRange, true, synch, guard, "Value of variable " + varList.getName(v) + " is out of range [" + low + ".." + high + "]", assign);
-		} else if (node instanceof FactoredUpdate.Unif) {
-			FactoredUpdate.Unif unif = (FactoredUpdate.Unif) node;
-			if (!checkPath && !unif.boundsPrimed) {
-				return;
+			if (elseUp != null) {
+				elseUp.clear();
 			}
-			int v = varList.getIndex(unif.assignment.getVarName());
-			JDDNode low = translateExpression(unif.range.getLow());
-			JDDNode high;
-			try {
-				high = translateExpression(unif.range.getHigh());
-			} catch (Exception|StackOverflowError e) {
-				JDD.Deref(low);
-				throw e;
-			}
-			// (primes in the bounds may just refer to unchanged variables of other modules)
-			boolean rowsOnly = dependsOnRowVarsOnly(low) && dependsOnRowVarsOnly(high);
-			// an empty range, or an error in a bound (whatever the weight, as in the explicit engine)
-			JDDNode invalid = (condPathPrimed || !rowsOnly) ? JDD.Times(unifInvalidRange(low.copy(), high.copy()), guard.copy()) : JDD.Constant(0);
-			// values out of range (only where the weight is nonzero, as for other values)
-			JDDNode outOfRange = (checkPath || !rowsOnly) ? JDD.Times(unifOutOfRange(v, low, high), guard.copy()) : JDD.Constant(0);
-			if (!(checkPath || !rowsOnly)) {
-				JDD.Deref(low, high);
-			}
-			try {
-				addPathErrors(m, root, node, invalid, false, synch, guard, UNIF_RANGE_ERROR, unif.distr);
-				// (errors in subexpressions may not be visible in the bounds themselves)
-				for (Expression bound : new Expression[] { unif.range.getLow(), unif.range.getHigh() }) {
-					if (mayHideErrors(bound)) {
-						addPathExpressionErrors(m, root, node, bound, condPathPrimed, false, synch, guard);
+		}
+	}
+
+	/**
+	 * Translate a weighted sum in the factored form of an update.
+	 * If {@code ups} is non-null, it is the (top-level) weighted sum of updates of command {@code l}
+	 * that {@code sum} was built from, and terms that do nothing give warnings.
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
+	 */
+	private UpdateDDs translateSum(int m, FactoredUpdate.Sum sum, JDDNode guard, int l, UpdateWeightedSum ups) throws PrismException
+	{
+		UpdateDDs up = new UpdateDDs(JDD.Constant(0));
+		String s = (modelType == ModelType.CTMC) ? "Rates" : "Probabilities";
+		// Each sum must be one (for CTMCs, just for distributions in the values of assignments),
+		// so that one cannot make up for another when multiplied out, or for other commands
+		boolean checkSum = (modelType != ModelType.CTMC || sum.isDistribution) && prism.getDoProbChecks() && !ignoreWeights;
+		JDDNode total = JDD.Constant(0);
+		JDDNode weight = null;
+		UpdateDDs term = null;
+		try {
+			for (int i = 0; i < sum.terms.size(); i++) {
+				BitSet assigned = sum.terms.get(i).getAssigned();
+				// is the weight not known, where it depends on values out of range?
+				boolean unknown = FactoredUpdate.getPrimedVars(sum.weights.get(i)).intersects(maybeOutOfRange);
+				// translate the probability/rate and check it (before it is multiplied by others: two negative
+				// weights could cancel out, and infinite or NaN ones are lost if multiplied by zero)
+				if (ignoreWeights) {
+					weight = JDD.Constant(1);
+				} else {
+					Expression w = sum.weights.get(i);
+					weight = translateExpression(w);
+					up.addSelectorError(JDD.And(JDD.LessThan(weight.copy(), 0), guard.copy()), s + " in update are negative", w, unknown);
+					up.addSelectorError(JDD.And(notFinite(weight.copy()), guard.copy()), s + " in update are not finite", w, unknown);
+					if (mayHideErrors(w)) {
+						up.addSelectorError(JDD.And(translateErrors(w), guard.copy()), EXPRESSION_ERROR, w, unknown);
 					}
 				}
-			} catch (Exception|StackOverflowError e) {
-				JDD.Deref(outOfRange);
-				throw e;
+				if (checkSum) {
+					total = JDD.Plus(total, weight.copy());
+				}
+				// translate the term, and multiply by the probability/rate
+				term = translateNode(m, sum.terms.get(i), guard);
+				boolean zero = term.trans.equals(JDD.ZERO);
+				JDDNode dd = JDD.Times(timesIdentities(term.trans.copy(), assigned, sum.getAssigned()), weight.copy());
+				if (ups != null && (zero || dd.equals(JDD.ZERO))) {
+					warnUpdateDoesNothing(m, l, i, ups.getUpdate(i));
+				}
+				up.trans = JDD.Plus(up.trans, dd);
+				// errors in values only matter where the weight is nonzero,
+				// but errors in selectors do whatever the weight, as in the explicit engine
+				for (UpdateError error : term.errors) {
+					dd = timesIdentities(error.outcomes.copy(), assigned, sum.getAssigned());
+					up.addError(unknown || error.selector ? dd : JDD.And(dd, JDD.Not(JDD.Equals(weight.copy(), 0.0))), error, unknown && !error.selector);
+				}
+				term.clear();
+				term = null;
+				JDD.Deref(weight);
+				weight = null;
 			}
-			int vlow = varList.getLow(v), vhigh = varList.getHigh(v);
-			addPathErrors(m, root, node, outOfRange, true, synch, guard, "Value of variable " + varList.getName(v) + " is out of range [" + vlow + ".." + vhigh + "]", unif.distr);
-		} else if (node instanceof FactoredUpdate.Product) {
-			FactoredUpdate.Product product = (FactoredUpdate.Product) node;
-			for (FactoredUpdate.Node factor : product.factors) {
-				checkPrimedValues(m, root, factor, checkPath || otherFactorMayBeZero(product, factor), condPathPrimed, synch, guard);
+			if (checkSum) {
+				up.addSelectorError(JDD.And(notOne(total.copy()), guard.copy()), "Probabilities in " + (sum.isDistribution ? "distribution" : "update") + " do not sum to one", sum.source, sum.weightReads.intersects(maybeOutOfRange));
 			}
-		} else if (node instanceof FactoredUpdate.Sum) {
-			FactoredUpdate.Sum sum = (FactoredUpdate.Sum) node;
-			checkPrimedWeights(m, root, sum, condPathPrimed, synch, guard);
-			for (int i = 0; i < sum.terms.size(); i++) {
-				boolean weightPrimed = sum.weights.get(i) != null && !FactoredUpdate.getPrimedVars(sum.weights.get(i)).isEmpty();
-				checkPrimedValues(m, root, sum.terms.get(i), checkPath || weightPrimed, condPathPrimed, synch, guard);
+			return up;
+		} catch (Exception|StackOverflowError e) {
+			up.clear();
+			if (term != null) {
+				term.clear();
 			}
-		} else if (node instanceof FactoredUpdate.Cond) {
-			FactoredUpdate.Cond cond = (FactoredUpdate.Cond) node;
-			boolean condPrimed = !FactoredUpdate.getPrimedVars(cond.condition).isEmpty();
-			// errors in the condition itself, if they depend on the next values
-			// (as for other selectors, whatever the weight; otherwise recorded by translateNode)
-			if (condPathPrimed || condPrimed) {
-				addPathExpressionErrors(m, root, node, cond.condition, condPathPrimed, false, synch, guard);
-			}
-			checkPrimedValues(m, root, cond.thenNode, checkPath || condPrimed, condPathPrimed || condPrimed, synch, guard);
-			checkPrimedValues(m, root, cond.elseNode, checkPath || condPrimed, condPathPrimed || condPrimed, synch, guard);
+			JDD.DerefNonNull(weight);
+			throw e;
+		} finally {
+			JDD.Deref(total);
 		}
 	}
 
 	/**
-	 * Check the weights of the weighted sum {@code sum} in the factored update {@code root}
-	 * if their errors depend on the next values of variables (see {@link #checkPrimedValues}):
-	 * that they are finite and non-negative and, if needed, that they sum to one
-	 * (see {@link FactoredUpdate.Sum#needsSumCheck}).
-	 * @param condPathPrimed whether the path from {@code root} to {@code sum} has conditions that refer to primed variables
+	 * Translate a single assignment, i.e., (x'=...) in an update.
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
+	 * @param m the module index
+	 * @param leaf the node of the factored update
+	 * @param guard the guard for this command
 	 */
-	private void checkPrimedWeights(int m, FactoredUpdate.Node root, FactoredUpdate.Sum sum, boolean condPathPrimed, boolean synch, JDDNode guard) throws PrismException
+	private UpdateDDs translateAssignment(int m, FactoredUpdate.Leaf leaf, JDDNode guard) throws PrismException
 	{
-		if (!condPathPrimed && !sum.weightsPrimed) {
-			return;
-		}
-		boolean checkSum = sum.needsSumCheck(root, modelType) && prism.getDoProbChecks();
-		// (errors in subexpressions may not be visible in the weights themselves)
-		for (Expression w : sum.weights) {
-			if (w != null && mayHideErrors(w)) {
-				addPathExpressionErrors(m, root, sum, w, condPathPrimed, false, synch, guard);
-			}
-		}
-		List<JDDNode> pdds = new ArrayList<>();
+		ExpressionAssignment assign = leaf.assignment;
+		int v = checkAssignedVariable(m, assign);
+		UpdateDDs up = new UpdateDDs(null);
+		JDDNode value = translateExpression(assign.getValue());
 		try {
-			boolean rowsOnly = true;
-			for (Expression w : sum.weights) {
-				pdds.add(translateExpression(w));
-				rowsOnly &= dependsOnRowVarsOnly(pdds.get(pdds.size() - 1));
+			// values out of range are an error
+			up.addValueError(JDD.And(JDD.Not(JDD.Interval(value.copy(), varList.getLow(v), varList.getHigh(v))), guard.copy()), outOfRangeDescription(v), assign);
+			// (errors in subexpressions may not be visible in the value itself)
+			if (mayHideErrors(assign.getValue())) {
+				up.addValueError(JDD.And(translateErrors(assign.getValue()), guard.copy()), EXPRESSION_ERROR, assign.getValue());
 			}
-			// (primes in the weights may just refer to unchanged variables of other modules)
-			if (!condPathPrimed && rowsOnly) {
-				return;
-			}
-			String s = (modelType == ModelType.CTMC) ? "Rates" : "Probabilities";
-			JDDNode total = JDD.Constant(0);
-			JDDNode negative = JDD.Constant(0);
-			JDDNode notFinite = JDD.Constant(0);
-			for (JDDNode pdd : pdds) {
-				total = JDD.Plus(total, pdd.copy());
-				negative = JDD.Or(negative, JDD.LessThan(pdd.copy(), 0));
-				notFinite = JDD.Or(notFinite, notFinite(pdd.copy()));
-			}
-			try {
-				try {
-					addPathErrors(m, root, sum, JDD.Times(negative, guard.copy()), false, synch, guard, s + " in update are negative", sum.source);
-				} catch (Exception|StackOverflowError e) {
-					JDD.Deref(notFinite);
-					throw e;
-				}
-				addPathErrors(m, root, sum, JDD.Times(notFinite, guard.copy()), false, synch, guard, s + " in update are not finite", sum.source);
-			} catch (Exception|StackOverflowError e) {
-				JDD.Deref(total);
-				throw e;
-			}
-			if (checkSum) {
-				addPathErrors(m, root, sum, JDD.Times(notOne(total), guard.copy()), false, synch, guard, "Probabilities in distribution do not sum to one", sum.source);
-			} else {
-				JDD.Deref(total);
-			}
-		} finally {
-			for (JDDNode pdd : pdds) {
-				JDD.Deref(pdd);
-			}
+		} catch (Exception|StackOverflowError e) {
+			JDD.Deref(value);
+			up.clear();
+			throw e;
 		}
+		if (!up.errors.isEmpty() || leaf.getPrimedReads().intersects(maybeOutOfRange)) {
+			maybeOutOfRange.set(v);
+		}
+		value = JDD.Times(value, guard.copy());
+		JDDNode dd = JDD.Apply(JDD.EQUALS, colValues(v), value);
+		dd = JDD.Times(dd, guard.copy());
+		// filter out bits not in range
+		dd = JDD.Times(dd, varColRangeDDs[v].copy());
+		up.trans = JDD.Times(dd, range.copy());
+		return up;
+	}
+
+	/**
+	 * Translate a uniform choice of the value of a variable, i.e., x'=unif([a..b]) in an update:
+	 * each value k of x (column variables) gets weight (a<=k<=b ? 1/(b-a+1) : 0).
+	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
+	 * @param m the module index
+	 * @param unif the node of the factored update
+	 * @param guard the guard for this command
+	 */
+	private UpdateDDs translateUnif(int m, FactoredUpdate.Unif unif, JDDNode guard) throws PrismException
+	{
+		int v = checkAssignedVariable(m, unif.assignment);
+		UpdateDDs up = new UpdateDDs(null);
+		JDDNode low = null, high = null;
+		try {
+			low = translateExpression(unif.range.getLow());
+			high = translateExpression(unif.range.getHigh());
+			// values out of the range of the variable are errors
+			up.addValueError(JDD.And(unifOutOfRange(v, low.copy(), high.copy()), guard.copy()), outOfRangeDescription(v), unif.distr);
+			boolean unknown = unif.boundReads.intersects(maybeOutOfRange);
+			if (!up.errors.isEmpty() || unknown) {
+				maybeOutOfRange.set(v);
+			}
+			// as are an empty or invalid range (whatever the weight, as in the explicit engine)
+			up.addSelectorError(JDD.And(unifInvalidRange(low.copy(), high.copy()), guard.copy()), UNIF_RANGE_ERROR, unif.distr, unknown);
+			// (errors in subexpressions may not be visible in the bounds themselves)
+			for (Expression bound : new Expression[] { unif.range.getLow(), unif.range.getHigh() }) {
+				if (mayHideErrors(bound)) {
+					up.addSelectorError(JDD.And(translateErrors(bound), guard.copy()), EXPRESSION_ERROR, bound, unknown);
+				}
+			}
+		} catch (Exception|StackOverflowError e) {
+			JDD.DerefNonNull(low, high);
+			up.clear();
+			throw e;
+		}
+		// Number of values (at least 1, to avoid dividing by zero where the guard is false)
+		JDDNode count = JDD.Apply(JDD.MINUS, high.copy(), low.copy());
+		count = JDD.Apply(JDD.MAX, JDD.Apply(JDD.PLUS, count, JDD.Constant(1)), JDD.Constant(1));
+		// Values in the range, each with weight 1/count
+		JDDNode inRange = JDD.Times(JDD.Apply(JDD.LESSTHANEQUALS, low, colValues(v)), JDD.Apply(JDD.LESSTHANEQUALS, colValues(v), high));
+		JDDNode dd = JDD.Apply(JDD.DIVIDE, inRange, count);
+		dd = JDD.Times(dd, guard.copy());
+		// filter out bits not in range
+		dd = JDD.Times(dd, varColRangeDDs[v].copy());
+		up.trans = JDD.Times(dd, range.copy());
+		return up;
+	}
+
+	private String outOfRangeDescription(int v)
+	{
+		return "Value of variable " + varList.getName(v) + " is out of range [" + varList.getLow(v) + ".." + varList.getHigh(v) + "]";
 	}
 
 	/**
@@ -2785,292 +3001,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 		JDDNode lowError = JDD.Not(JDD.Interval(low, Integer.MIN_VALUE, Integer.MAX_VALUE));
 		JDDNode highError = JDD.Not(JDD.Interval(high, Integer.MIN_VALUE, Integer.MAX_VALUE));
 		return JDD.Or(empty, JDD.Or(lowError, highError));
-	}
-
-	/**
-	 * Record in {@link #errorStates} the states in which the node {@code target} of the update {@code root}
-	 * is used where {@code atTarget} is nonzero (see {@link #translatePathTo}).
-	 * If the outcomes of the update depend on the next values of other modules' variables
-	 * (i.e., if {@link #deferredErrorOutcomes} is non-null), those outcomes are added there instead,
-	 * so that the states are found after synchronisation.
-	 * <br>[ REFS: <i>none</i>, DEREFS: <i>atTarget</i> ]
-	 */
-	private void addPathErrors(int m, FactoredUpdate.Node root, FactoredUpdate.Node target, JDDNode atTarget, boolean nonzeroWeights, boolean synch, JDDNode guard, String description, ASTElement where) throws PrismException
-	{
-		if (atTarget.equals(JDD.ZERO)) {
-			JDD.Deref(atTarget);
-			return;
-		}
-		JDDNode dd;
-		// (errors in the other parts of the update are recorded separately, where they matter;
-		// but outcomes with values out of range there are kept, or two errors would hide each other)
-		errorStates.pushContext(JDD.Constant(0));
-		keepOutOfRange = nonzeroWeights;
-		try {
-			dd = translatePathTo(m, root, target, atTarget, nonzeroWeights, synch, guard);
-		} finally {
-			keepOutOfRange = false;
-			errorStates.popContext();
-			JDD.Deref(atTarget);
-		}
-		// (variables of this module not assigned by the update are unchanged)
-		dd = JDD.Not(JDD.Equals(dd, 0.0));
-		dd = timesIdentities(m, dd, root.getAssigned());
-		// (if weights or conditions refer to values that may be out of range, see translatePathTo,
-		// the path may be one that is not used)
-		boolean approximate = nonzeroWeights && !root.getSelectorPrimedReads().isEmpty();
-		if (deferredErrorOutcomes != null) {
-			dd = JDD.And(dd, errorStates.getContext());
-			errorStates.addSource(JDD.ThereExists(dd.copy(), allDDColVars), description, where, approximate);
-			deferredErrorOutcomes = JDD.Or(deferredErrorOutcomes, dd);
-			return;
-		}
-		dd = JDD.ThereExists(dd, allDDColVars);
-		errorStates.add(dd, description, where, approximate);
-	}
-
-	/**
-	 * Translate {@code node} as for {@link #translateNode}, but keeping only the part that leads to
-	 * the node {@code target} (which {@code node} contains), and with {@code target} itself replaced by
-	 * {@code atTarget} (over row and column variables). The result is nonzero for the states and next values
-	 * in which {@code target} is used and {@code atTarget} is nonzero: branches of ?: are kept only where
-	 * they are taken, other factors of products (which assign the primed variables in values) as they are,
-	 * and other terms of sums not at all; if {@code nonzeroWeights}, terms of sums are kept only where
-	 * their weight is nonzero, and otherwise other factors of products give all of their outcomes,
-	 * whatever their weights (see {@link #translateSupport}), as in the explicit engine, which evaluates
-	 * selectors for all of them. As in {@link #translateNode}, variables assigned by a sum or ?:
-	 * but not by the term or branch taken are unchanged; the variable assigned by {@code target}
-	 * is not constrained.
-	 * If {@code nonzeroWeights}, conditions and weights that refer to variables whose value may be out of range
-	 * ({@link #maybeOutOfRange}) are assumed to allow any outcome, since such values are not represented.
-	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
-	 */
-	private JDDNode translatePathTo(int m, FactoredUpdate.Node node, FactoredUpdate.Node target, JDDNode atTarget, boolean nonzeroWeights, boolean synch, JDDNode guard) throws PrismException
-	{
-		if (node == target) {
-			return atTarget.copy();
-		} else if (node instanceof FactoredUpdate.Product) {
-			JDDNode dd = JDD.Constant(1);
-			for (FactoredUpdate.Node factor : ((FactoredUpdate.Product) node).factors) {
-				try {
-					JDDNode fdd;
-					if (containsNode(factor, target)) {
-						fdd = translatePathTo(m, factor, target, atTarget, nonzeroWeights, synch, guard);
-					} else if (nonzeroWeights && factor.getSelectorPrimedReads().intersects(maybeOutOfRange)) {
-						fdd = JDD.Constant(1);
-					} else if (nonzeroWeights) {
-						fdd = translateNode(m, factor, synch, guard);
-					} else {
-						fdd = translateSupport(m, factor, synch, guard);
-					}
-					dd = JDD.Times(dd, fdd);
-				} catch (Exception|StackOverflowError e) {
-					JDD.Deref(dd);
-					throw e;
-				}
-			}
-			return dd;
-		} else if (node instanceof FactoredUpdate.Sum) {
-			FactoredUpdate.Sum sum = (FactoredUpdate.Sum) node;
-			for (int i = 0; i < sum.terms.size(); i++) {
-				if (containsNode(sum.terms.get(i), target)) {
-					JDDNode dd = translatePathTo(m, sum.terms.get(i), target, atTarget, nonzeroWeights, synch, guard);
-					dd = timesIdentities(m, dd, sum.terms.get(i).getAssigned(), sum.getAssigned());
-					if (!nonzeroWeights || FactoredUpdate.getPrimedVars(sum.weights.get(i)).intersects(maybeOutOfRange)) {
-						return dd;
-					}
-					JDDNode pdd;
-					try {
-						pdd = translateExpression(sum.weights.get(i));
-					} catch (Exception|StackOverflowError e) {
-						JDD.Deref(dd);
-						throw e;
-					}
-					return JDD.Times(dd, JDD.Not(JDD.Equals(pdd, 0.0)));
-				}
-			}
-		} else if (node instanceof FactoredUpdate.Cond) {
-			FactoredUpdate.Cond cond = (FactoredUpdate.Cond) node;
-			boolean inThen = containsNode(cond.thenNode, target);
-			FactoredUpdate.Node branch = inThen ? cond.thenNode : cond.elseNode;
-			JDDNode dd = translatePathTo(m, branch, target, atTarget, nonzeroWeights, synch, guard);
-			dd = timesIdentities(m, dd, branch.getAssigned(), node.getAssigned());
-			if (nonzeroWeights && cond.condReads.intersects(maybeOutOfRange)) {
-				return dd;
-			}
-			JDDNode condDD;
-			try {
-				condDD = translateExpression(cond.condition);
-			} catch (Exception|StackOverflowError e) {
-				JDD.Deref(dd);
-				throw e;
-			}
-			return JDD.Times(dd, inThen ? condDD : JDD.Not(condDD));
-		}
-		throw new PrismLangException("Unsupported update");
-	}
-
-	/**
-	 * Translate a node of the factored form of an update, as for {@link #translateNode},
-	 * but giving only the outcomes that can occur (a 0-1 MTBDD), whatever their weights.
-	 * No errors are recorded (they are recorded when the node is translated by {@link #translateNode}).
-	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
-	 */
-	private JDDNode translateSupport(int m, FactoredUpdate.Node node, boolean synch, JDDNode guard) throws PrismException
-	{
-		errorStates.pushContext(JDD.Constant(0));
-		try {
-			return translateSupportRec(m, node, synch, guard);
-		} finally {
-			errorStates.popContext();
-		}
-	}
-
-	/**
-	 * Recursive part of {@link #translateSupport}.
-	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
-	 */
-	private JDDNode translateSupportRec(int m, FactoredUpdate.Node node, boolean synch, JDDNode guard) throws PrismException
-	{
-		if (node instanceof FactoredUpdate.Leaf) {
-			return translateAssignment(m, ((FactoredUpdate.Leaf) node).assignment, synch, guard);
-		} else if (node instanceof FactoredUpdate.Unif) {
-			return JDD.GreaterThan(translateUnif(m, (FactoredUpdate.Unif) node, synch, guard), 0);
-		} else if (node instanceof FactoredUpdate.Product) {
-			JDDNode dd = JDD.Constant(1);
-			for (FactoredUpdate.Node factor : ((FactoredUpdate.Product) node).factors) {
-				try {
-					dd = JDD.And(dd, translateSupportRec(m, factor, synch, guard));
-				} catch (Exception|StackOverflowError e) {
-					JDD.Deref(dd);
-					throw e;
-				}
-			}
-			return dd;
-		} else if (node instanceof FactoredUpdate.Sum) {
-			FactoredUpdate.Sum sum = (FactoredUpdate.Sum) node;
-			JDDNode dd = JDD.Constant(0);
-			for (FactoredUpdate.Node term : sum.terms) {
-				try {
-					dd = JDD.Or(dd, timesIdentities(m, translateSupportRec(m, term, synch, guard), term.getAssigned(), sum.getAssigned()));
-				} catch (Exception|StackOverflowError e) {
-					JDD.Deref(dd);
-					throw e;
-				}
-			}
-			return dd;
-		} else if (node instanceof FactoredUpdate.Cond) {
-			FactoredUpdate.Cond cond = (FactoredUpdate.Cond) node;
-			JDDNode condDD = null, thenDD = null, elseDD = null;
-			try {
-				condDD = translateExpression(cond.condition);
-				thenDD = timesIdentities(m, translateSupportRec(m, cond.thenNode, synch, guard), cond.thenNode.getAssigned(), node.getAssigned());
-				elseDD = timesIdentities(m, translateSupportRec(m, cond.elseNode, synch, guard), cond.elseNode.getAssigned(), node.getAssigned());
-			} catch (Exception|StackOverflowError e) {
-				JDD.DerefNonNull(condDD, thenDD, elseDD);
-				throw e;
-			}
-			return JDD.ITE(condDD, thenDD, elseDD);
-		}
-		throw new PrismLangException("Unsupported update");
-	}
-
-	/**
-	 * Does the factored update {@code node} contain (or is it) {@code target}?
-	 */
-	private static boolean containsNode(FactoredUpdate.Node node, FactoredUpdate.Node target)
-	{
-		if (node == target) {
-			return true;
-		} else if (node instanceof FactoredUpdate.Product) {
-			return ((FactoredUpdate.Product) node).factors.stream().anyMatch(n -> containsNode(n, target));
-		} else if (node instanceof FactoredUpdate.Sum) {
-			return ((FactoredUpdate.Sum) node).terms.stream().anyMatch(n -> containsNode(n, target));
-		} else if (node instanceof FactoredUpdate.Cond) {
-			return containsNode(((FactoredUpdate.Cond) node).thenNode, target) || containsNode(((FactoredUpdate.Cond) node).elseNode, target);
-		}
-		return false;
-	}
-
-	/**
-	 * Translate a weighted sum in the factored form of an update.
-	 * If {@code ups} is non-null, it is the (top-level) weighted sum of updates of command {@code l}
-	 * that {@code sum} was built from, and terms that do nothing give warnings.
-	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
-	 */
-	private JDDNode translateSum(int m, FactoredUpdate.Sum sum, boolean synch, JDDNode guard, int l, UpdateWeightedSum ups) throws PrismException
-	{
-		JDDNode dd = JDD.Constant(0);
-		int n = sum.terms.size();
-		// Each distribution must sum to one (other than the whole update, if checked as such, and,
-		// for CTMCs, just those in the values of assignments: see FactoredUpdate.Sum.needsSumCheck),
-		// so that one cannot make up for another when multiplied out (checked here unless the weights depend
-		// on the next values of variables: then this is checked by checkPrimedValues)
-		JDDNode total = null;
-		boolean rowsOnly = true;
-		if (sum.needsSumCheck(updateRoot, modelType) && prism.getDoProbChecks()) {
-			total = JDD.Constant(0);
-		}
-		for (int i = 0; i < n; i++) {
-			FactoredUpdate.Node term = sum.terms.get(i);
-			JDDNode udd = null, pdd = null;
-			try {
-				// translate the probability/rate
-				pdd = translateExpression(sum.weights.get(i));
-				// translate the term (assigning the same variables as the whole sum);
-				// errors in its values only matter where its weight is nonzero
-				// (unless the weight refers to primed variables: then this depends on the next values,
-				// so errors in the term are not recorded here but by checkPrimedValues);
-				// errors in its selectors are recorded whatever the weight, as in the explicit engine
-				errorStates.pushWeightContext(dependsOnRowVarsOnly(pdd) ? JDD.Not(JDD.Equals(pdd.copy(), 0.0)) : JDD.Constant(0));
-				try {
-					udd = translateNode(m, term, synch, guard);
-				} finally {
-					errorStates.popContext();
-				}
-				boolean warned = false;
-				if (ups != null && udd.equals(JDD.ZERO)) {
-					warned = true;
-					warnUpdateDoesNothing(m, l, i, ups.getUpdate(i));
-				}
-				udd = timesIdentities(m, udd, term.getAssigned(), sum.getAssigned());
-				// negative weights are an error (checked here, before they are multiplied by others,
-				// so that two cannot cancel out; weights that depend on the next values of variables
-				// are checked where they are used, by checkPrimedValues)
-				boolean weightRowsOnly = dependsOnRowVarsOnly(pdd);
-				rowsOnly &= weightRowsOnly;
-				if (weightRowsOnly) {
-					String s = (modelType == ModelType.CTMC) ? "Rates" : "Probabilities";
-					errorStates.addSelector(JDD.And(JDD.LessThan(pdd.copy(), 0), guard.copy()), s + " in update are negative", sum.weights.get(i));
-					// likewise infinite or NaN weights (which are lost if multiplied by zero)
-					errorStates.addSelector(JDD.And(notFinite(pdd.copy()), guard.copy()), s + " in update are not finite", sum.weights.get(i));
-				}
-				// (errors in subexpressions may not be visible in the weight itself)
-				if (sum.weights.get(i) != null && mayHideErrors(sum.weights.get(i))) {
-					addExpressionErrors(sum.weights.get(i), true);
-				}
-				if (total != null) {
-					total = JDD.Plus(total, pdd.copy());
-				}
-				// multiply by probability/rate
-				udd = JDD.Times(udd, pdd);
-				pdd = null;
-				// check (again) for zero update
-				if (ups != null && !warned && udd.equals(JDD.ZERO)) {
-					warnUpdateDoesNothing(m, l, i, ups.getUpdate(i));
-				}
-			} catch (Exception|StackOverflowError e) {
-				JDD.DerefNonNull(dd, udd, pdd, total);
-				throw e;
-			}
-			dd = JDD.Plus(dd, udd);
-		}
-		if (total != null && rowsOnly) {
-			errorStates.addSelector(JDD.And(notOne(total), guard.copy()), "Probabilities in distribution do not sum to one", sum.source);
-		} else if (total != null) {
-			JDD.Deref(total);
-		}
-		return dd;
 	}
 
 	/**
@@ -3103,13 +3033,13 @@ public class Modules2MTBDD extends PrismNativeComponent
 
 	/**
 	 * Multiply {@code dd} by the identities for the variables of module {@code m} (or global ones)
-	 * not in {@code assigned}.
+	 * not in {@code assigned}, except for those in {@link #openGlobals}.
 	 * <br>[ REFS: <i>result</i>, DEREFS: <i>dd</i> ]
 	 */
 	private JDDNode timesIdentities(int m, JDDNode dd, BitSet assigned)
 	{
 		for (int i = 0; i < numVars; i++) {
-			if ((varList.getModule(i) == m || varList.getModule(i) == -1) && !assigned.get(i)) {
+			if ((varList.getModule(i) == m || varList.getModule(i) == -1) && !assigned.get(i) && !openGlobals.get(i)) {
 				dd = JDD.Times(dd, varIdentities[i].copy());
 			}
 		}
@@ -3120,7 +3050,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 	 * Multiply {@code dd} by the identities for the variables in {@code all} but not in {@code assigned}.
 	 * <br>[ REFS: <i>result</i>, DEREFS: <i>dd</i> ]
 	 */
-	private JDDNode timesIdentities(int m, JDDNode dd, BitSet assigned, BitSet all)
+	private JDDNode timesIdentities(JDDNode dd, BitSet assigned, BitSet all)
 	{
 		for (int i = all.nextSetBit(0); i >= 0; i = all.nextSetBit(i + 1)) {
 			if (!assigned.get(i)) {
@@ -3128,125 +3058,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 			}
 		}
 		return dd;
-	}
-
-	/**
-	 * Translate a single assignment, i.e., (x'=...) in an update.
-	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
-	 * @param m the module index
-	 * @param assign the assignment
-	 * @param synch true if this command is synchronising (named action)
-	 * @param guard the guard for this command
-	 */
-	private JDDNode translateAssignment(int m, ExpressionAssignment assign, boolean synch, JDDNode guard) throws PrismException
-	{
-		int v = checkAssignedVariable(m, assign, synch);
-		// create dd
-		JDDNode tmp1 = colValues(v);
-		JDDNode tmp2;
-		try {
-			tmp2 = translateExpression(assign.getValue());
-		} catch (Exception|StackOverflowError e) {
-			JDD.Deref(tmp1);
-			throw e;
-		}
-		// values out of range are an error (where the assignment happens; see ErrorStates).
-		// If the value refers to primed variables, it is only known for the next values that occur,
-		// so this is checked for the whole update instead (see checkPrimedValues)
-		if (dependsOnRowVarsOnly(tmp2)) {
-			int low = varList.getLow(v), high = varList.getHigh(v);
-			errorStates.add(JDD.Not(JDD.Interval(tmp2.copy(), low, high)), "Value of variable " + varList.getName(v) + " is out of range [" + low + ".." + high + "]", assign);
-		}
-		// (errors in subexpressions may not be visible in the value itself)
-		if (mayHideErrors(assign.getValue())) {
-			try {
-				addExpressionErrors(assign.getValue(), false);
-			} catch (Exception|StackOverflowError e) {
-				JDD.Deref(tmp1, tmp2);
-				throw e;
-			}
-		}
-		JDDNode outOfRange = keepOutOfRange ? JDD.Not(JDD.Interval(tmp2.copy(), varList.getLow(v), varList.getHigh(v))) : JDD.Constant(0);
-		tmp2 = JDD.Times(tmp2, guard.copy());
-		JDDNode cl = JDD.Or(JDD.Apply(JDD.EQUALS, tmp1, tmp2), outOfRange);
-		cl = JDD.Times(cl, guard.copy());
-		// filter out bits not in range
-		cl = JDD.Times(cl, varColRangeDDs[v].copy());
-		cl = JDD.Times(cl, range.copy());
-
-		return cl;
-	}
-
-	/**
-	 * Translate a uniform choice of the value of a variable, i.e., x'=unif([a..b]) in an update:
-	 * each value k of x (column variables) gets weight (a<=k<=b ? 1/(b-a+1) : 0).
-	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
-	 * @param m the module index
-	 * @param unif the node of the factored update
-	 * @param synch true if this command is synchronising (named action)
-	 * @param guard the guard for this command
-	 */
-	private JDDNode translateUnif(int m, FactoredUpdate.Unif unif, boolean synch, JDDNode guard) throws PrismException
-	{
-		int v = checkAssignedVariable(m, unif.assignment, synch);
-		JDDNode values = null, low = null, high = null, outOfRange = null;
-		try {
-			values = colValues(v);
-			low = translateExpression(unif.range.getLow());
-			high = translateExpression(unif.range.getHigh());
-			// An empty range, or values out of the range of the variable, are errors
-			// (where the uniform choice happens; see ErrorStates).
-			// If the bounds refer to primed variables, they range over next values that may not occur,
-			// so this is checked for the whole update instead (see checkPrimedValues)
-			if (dependsOnRowVarsOnly(low) && dependsOnRowVarsOnly(high)) {
-				// (an empty or invalid range whatever the weight, as in the explicit engine)
-				errorStates.addSelector(unifInvalidRange(low.copy(), high.copy()), UNIF_RANGE_ERROR, unif.distr);
-				int vlow = varList.getLow(v), vhigh = varList.getHigh(v);
-				errorStates.add(unifOutOfRange(v, low.copy(), high.copy()), "Value of variable " + varList.getName(v) + " is out of range [" + vlow + ".." + vhigh + "]", unif.distr);
-			}
-			// (errors in subexpressions may not be visible in the bounds themselves)
-			for (Expression bound : new Expression[] { unif.range.getLow(), unif.range.getHigh() }) {
-				if (mayHideErrors(bound)) {
-					addExpressionErrors(bound, true);
-				}
-			}
-			if (keepOutOfRange) {
-				outOfRange = unifOutOfRange(v, low.copy(), high.copy());
-			}
-			// Number of values (at least 1, to avoid dividing by zero where the guard is false)
-			JDDNode count = JDD.Apply(JDD.MINUS, high.copy(), low.copy());
-			count = JDD.Apply(JDD.MAX, JDD.Apply(JDD.PLUS, count, JDD.Constant(1)), JDD.Constant(1));
-			// Values in the range, each with weight 1/count
-			JDDNode inRange = JDD.Times(JDD.Apply(JDD.LESSTHANEQUALS, low, values.copy()), JDD.Apply(JDD.LESSTHANEQUALS, values, high));
-			low = high = values = null;
-			JDDNode dd = JDD.Apply(JDD.DIVIDE, inRange, count);
-			if (outOfRange != null) {
-				dd = JDD.Apply(JDD.MAX, dd, outOfRange);
-				outOfRange = null;
-			}
-			dd = JDD.Times(dd, guard.copy());
-			// filter out bits not in range
-			dd = JDD.Times(dd, varColRangeDDs[v].copy());
-			dd = JDD.Times(dd, range.copy());
-			return dd;
-		} catch (Exception|StackOverflowError e) {
-			JDD.DerefNonNull(values, low, high, outOfRange);
-			throw e;
-		}
-	}
-
-	/**
-	 * Check whether an MTBDD depends only on row variables (not, e.g., on column variables
-	 * because of primed variables).
-	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
-	 */
-	private boolean dependsOnRowVarsOnly(JDDNode dd)
-	{
-		JDDNode support = JDD.GetSupport(dd);
-		JDDNode rest = JDD.ThereExists(support, allDDRowVars);
-		boolean rowsOnly = rest.equals(JDD.ONE);
-		JDD.Deref(rest);
-		return rowsOnly;
 	}
 
 	/**
@@ -3267,9 +3078,8 @@ public class Modules2MTBDD extends PrismNativeComponent
 	/**
 	 * Check that the variable of an assignment can be assigned by a command of module m,
 	 * and return its index.
-	 * @param synch true if this command is synchronising (named action)
 	 */
-	private int checkAssignedVariable(int m, ExpressionAssignment assign, boolean synch) throws PrismLangException
+	private int checkAssignedVariable(int m, ExpressionAssignment assign) throws PrismLangException
 	{
 		// get variable
 		String s = assign.getVarName();
@@ -3282,11 +3092,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 		if (varList.getModule(v) != -1 && varList.getModule(v) != m) {
 			throw new PrismLangException("Cannot modify variable \"" + s + "\" from module \"" + moduleNames[m] + "\"", assign.getVar());
 		}
-		// print out a warning if this update is in a command with a synchronising
-		// action AND it modifies a global variable
-//		if (varList.getModule(v) == -1 && synch) {
-//			throw new PrismLangException("Synchronous command cannot modify global variable", assign.getVar());
-//		}
 		return v;
 	}
 
@@ -3367,43 +3172,6 @@ public class Modules2MTBDD extends PrismNativeComponent
 			}
 		}
 		return errs;
-	}
-
-	/**
-	 * Record the errors in evaluating an expression (see {@link #translateErrors}) in the current context
-	 * (or selector context, if {@code selector}), if they do not depend on the next values of variables;
-	 * otherwise they are recorded by {@link #checkPrimedValues}.
-	 * (This is decided from the errors themselves, since an error can make the value
-	 * of an expression with primed variables, e.g. a condition, constant.)
-	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
-	 */
-	private void addExpressionErrors(Expression e, boolean selector) throws PrismException
-	{
-		JDDNode errs = translateErrors(e);
-		if (!dependsOnRowVarsOnly(errs)) {
-			JDD.Deref(errs);
-		} else if (selector) {
-			errorStates.addSelector(errs, EXPRESSION_ERROR, e);
-		} else {
-			errorStates.add(errs, EXPRESSION_ERROR, e);
-		}
-	}
-
-	/**
-	 * Record the errors in evaluating an expression (see {@link #translateErrors}) in a part {@code target}
-	 * of the update {@code root}, as for {@link #addPathErrors}, if they depend on the next values of
-	 * variables, i.e., if {@code pathPrimed} or the errors themselves do (otherwise, they are recorded
-	 * by {@link #addExpressionErrors}).
-	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
-	 */
-	private void addPathExpressionErrors(int m, FactoredUpdate.Node root, FactoredUpdate.Node target, Expression e, boolean pathPrimed, boolean nonzeroWeights, boolean synch, JDDNode guard) throws PrismException
-	{
-		JDDNode errs = translateErrors(e);
-		if (!pathPrimed && dependsOnRowVarsOnly(errs)) {
-			JDD.Deref(errs);
-			return;
-		}
-		addPathErrors(m, root, target, JDD.And(errs, guard.copy()), nonzeroWeights, synch, guard, EXPRESSION_ERROR, e);
 	}
 
 	/**
