@@ -62,6 +62,7 @@ import prism.PrismLangException;
 import prism.PrismNotSupportedException;
 import prism.RewardGenerator;
 import prism.RewardGenerator.RewardLookup;
+import prism.RewardGenerator.TransitionRewardLookup;
 
 public class ConstructRewards extends PrismComponent
 {
@@ -234,7 +235,7 @@ public class ConstructRewards extends PrismComponent
 				}
 				int numChoices = csg.getNumChoices(s);
 				for (int k = 0; k < numChoices; k++) {
-					Value rew = getAndCheckStateActionReward(s, csg.getIndexes(s, k), rewardGen, r, statesList);
+					Value rew = getAndCheckChoiceReward(s, k, csg.getIndexes(s, k), rewardGen, r, statesList);
 					rewSimple.addToTransitionReward(s, k, rew);
 				}
 			}
@@ -293,6 +294,38 @@ public class ConstructRewards extends PrismComponent
 			throw new PrismException("Unknown reward lookup mechanism for reward generator");
 		}
 		checkTransitionReward(rew, eval, stateIndex, null);
+		return rew;
+	}
+
+	/**
+	 * Get a choice reward for a specific state and reward structure from a RewardGenerator,
+	 * looking it up by the index of the choice if that is supported, and by its action if not.
+	 * Also check that the reward is legal. Throw an exception if not.
+	 * @param s The index of the state
+	 * @param k The index of the choice
+	 * @param action The action of the choice
+	 * @param rewardGen The RewardGenerator defining the rewards
+	 * @param r The index of the reward structure to build
+	 * @param statesList List of states (maybe needed for state look up)
+	 */
+	private <Value> Value getAndCheckChoiceReward(int s, int k, Object action, RewardGenerator<Value> rewardGen, int r, List<State> statesList) throws PrismException
+	{
+		if (!rewardGen.isTransitionRewardLookupSupported(r, TransitionRewardLookup.BY_INDEX)) {
+			return getAndCheckStateActionReward(s, action, rewardGen, r, statesList);
+		}
+		Value rew;
+		Object stateIndex;
+		if (rewardGen.isRewardLookupSupported(r, RewardLookup.BY_STATE_INDEX)) {
+			stateIndex = s;
+			rew = rewardGen.getTransitionReward(r, s, k, allowNegative);
+		} else if (rewardGen.isRewardLookupSupported(r, RewardLookup.BY_STATE)) {
+			State state = statesList.get(s);
+			stateIndex = state;
+			rew = rewardGen.getTransitionReward(r, state, k, allowNegative);
+		} else {
+			throw new PrismException("Unknown reward lookup mechanism for reward generator");
+		}
+		checkTransitionReward(rew, rewardGen.getRewardEvaluator(), stateIndex, null);
 		return rew;
 	}
 
