@@ -108,7 +108,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 		int numChoices = 0;
 		int numTransitions = 0;
 		int numObservations = 0;
-		int numPlayers = 1;
+		int numPlayers = 0; // (0 if not specified, i.e., not a game)
 	}
 	private ModelStats modelStats;
 
@@ -758,6 +758,9 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 
 		// Store player info if needed
 		if (modelType.multiplePlayers()) {
+			if (modelStats.numPlayers == 0) {
+				throw new PrismException("The number of players for the " + modelType + " is missing (or 0) in the first line of transitions file \"" + transFile + "\"");
+			}
 			basicModelInfo.getPlayerNameList().addAll(Collections.nCopies(modelStats.numPlayers, ""));
 		}
 
@@ -948,18 +951,19 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 				record = csv.nextRecord();
 			}
 			checkLineSize(record, 2, 4);
-			if (record[0].contains(":")) {
-				String[] statesPlayers = record[0].split(":");
-				modelStats.numStates = parseCount(statesPlayers[0], "states");
+			// For games, the number of states is followed by the number of players
+			String[] statesPlayers = record[0].split(":", -1);
+			if (statesPlayers.length > 2) {
+				throw new PrismException("invalid number of states/players " + record[0]);
+			}
+			modelStats.numStates = parseCount(statesPlayers[0], "states");
+			if (statesPlayers.length == 2) {
 				modelStats.numPlayers = parseCount(statesPlayers[1], "players");
-			} else {
-				modelStats.numStates = parseCount(record[0], "states");
 			}
 			if (record.length == 2) {
 				// Markov chain
 				modelStats.numChoices = modelStats.numStates;
 				modelStats.numTransitions = parseCount(record[1], "transitions");
-				modelStats.numPlayers = 0;
 			} else if (record.length == 3) {
 				// MDP/LTS
 				modelStats.numChoices = parseCount(record[1], "choices");
@@ -1195,7 +1199,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 				// Lines should be 3-6 long (LTS/MDP/POMDP with/without actions)
 				checkLineSize(record, 3, 6);
 				// Extract/store source state
-				int s = checkStateIndex(Integer.parseInt(record[0].split(":")[0]), modelStats.numStates);
+				int s = checkStateIndex(Integer.parseInt(record[0].split(":", -1)[0]), modelStats.numStates);
 				if (nondet || !isZeroString(record[2])) {
 					statesWithTransitions.set(s);
 				}
@@ -1302,7 +1306,10 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 	@Override
 	public void extractStateOwners(IOUtils.StateValueConsumer<Integer> storeStateOwner) throws PrismException
 	{
-		// Travserse transitions file, just looking at source states
+		// Traverse transitions file, just looking at source states
+		// (any states without transitions, i.e., deadlocks, have no owner specified)
+		int[] owners = new int[modelStats.numStates];
+		Arrays.fill(owners, -1);
 		int lineNum = 0;
 		try (BufferedReader in = transFile.openBuffered()) {
 			lineNum += skipAndValidateHeader(in, "# Transitions", "transitions file");
@@ -1310,26 +1317,31 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 			CsvReader csv = new CsvReader(reader, false, false, false, ' ', LF);
 			for (String[] record : csv) {
 				lineNum++;
-				if ("".equals(record[0])) {
-					// Skip blank lines
+				// Skip blank/commented lines or initial states lines
+				if ("".equals(record[0]) || record[0].startsWith("#") || "-".equals(record[0])) {
 					continue;
 				}
-				// Lines should be 3-5 long (LTS/MDP with/without actions)
-				checkLineSize(record, 3, 5);
-				String[] statesPlayers = record[0].split(":");
+				// Lines should be 4-5 long (with/without actions)
+				checkLineSize(record, 4, 5);
+				String[] statesPlayers = record[0].split(":", -1);
 				if (statesPlayers.length != 2) {
-					throw new PrismException("state owner missing");
+					throw new PrismException("state owner missing or invalid");
 				}
 				int s = checkStateIndex(Integer.parseInt(statesPlayers[0]), modelStats.numStates);
 				int p = checkPlayerIndex(Integer.parseInt(statesPlayers[1]), modelStats.numPlayers);
-				// Add state owner
-				storeStateOwner.accept(s, p);
+				// Add state owner, the first time that the state is seen
+				if (owners[s] == -1) {
+					owners[s] = p;
+					storeStateOwner.accept(s, p);
+				} else if (owners[s] != p) {
+					throw new PrismException("state " + s + " has two different owners, " + owners[s] + " and " + p);
+				}
 			}
 		} catch (IOException e) {
 			throw new PrismException("File I/O error reading from \"" + transFile + "\"");
 		} catch (PrismException | NumberFormatException | CsvFormatException e) {
 			String expl = (e.getMessage() == null || e.getMessage().isEmpty()) ? "" : (" (" + e.getMessage() + ")");
-			throw new PrismException("Error detected" + expl + " at line " + lineNum + " of transitions file \"" + transFile + "\"");
+			throw new PrismException("Error detected" + expl + " at line " + transFile.toAbsoluteLine(lineNum) + " of transitions file \"" + transFile + "\"");
 		}
 	}
 
@@ -1451,7 +1463,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 				String sStr = record[0];
 				// Ignore player info for turn-based game models
 				if (basicModelInfo.getModelType().multiplePlayers() && !basicModelInfo.getModelType().concurrent()) {
-					sStr = sStr.split(":")[0];
+					sStr = sStr.split(":", -1)[0];
 				}
 				int s = checkStateIndex(Integer.parseInt(sStr), modelStats.numStates);
 				int i = checkChoiceIndex(Integer.parseInt(record[1]));
@@ -2245,8 +2257,8 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 		if (p < 0) {
 			throw new PrismException("player index " + p + " is invalid");
 		}
-		if (p > numPlayers) {
-			throw new PrismException("player index " + p + " exceeds number of players");
+		if (p >= numPlayers) {
+			throw new PrismException("player index " + p + " is too large for " + numPlayers + " players");
 		}
 		return p;
 	}
