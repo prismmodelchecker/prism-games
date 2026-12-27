@@ -102,6 +102,21 @@ public class IdenticalChoicesTest
 	}
 
 	@Test
+	public void testExportSMG() throws PrismException
+	{
+		String model = "smg\nplayer p1 [a] endplayer player p2 [b] endplayer\n"
+				+ "module m s:[0..2] init 0; [a] s=0 -> 0.5:(s'=1)+0.5:(s'=2); [a] s=0 -> 0.5:(s'=1)+0.5:(s'=2); [b] s>0 -> true; endmodule\n";
+		File file = tempDir.resolve("model.umb").toFile();
+		prism.setEngine(Prism.MTBDD);
+		prism.loadPRISMModel(prism.parseModelString(model));
+		prism.exportBuiltModel(file, ModelExportFormat.UMB);
+		prism.loadModelFromUMBFile(file);
+		prism.setEngine(Prism.EXPLICIT);
+		prism.buildModelIfRequired();
+		assertEquals(6, prism.getBuiltModel().getNumTransitions());
+	}
+
+	@Test
 	public void testImportExport() throws PrismException
 	{
 		// Also when exported from a symbolic engine
