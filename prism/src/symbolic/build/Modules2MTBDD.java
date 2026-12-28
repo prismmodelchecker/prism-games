@@ -3356,6 +3356,14 @@ public class Modules2MTBDD extends PrismNativeComponent
 			trans = JDD.Plus(trans, JDD.Times(ddPlayerCubes[p].copy(), ddPlayerTrans[p].copy()));
 		}
 
+		// The action of a choice does not depend on the player, so attach it to
+		// whichever player the choice now belongs to (for unassigned actions, this has changed)
+		if (transActions != null) {
+			transActions = JDD.MaxAbstract(transActions, allDDPlayerVars);
+			JDDNode choices = JDD.ThereExists(JDD.GreaterThan(trans.copy(), 0), allDDColVars);
+			transActions = JDD.Times(transActions, choices);
+		}
+
 		// Reconstruct trans rewards
 		for (int j = 0; j < numTransRewards; j++) {
 			JDD.Deref(allTransRewards[j]);

@@ -1,10 +1,16 @@
 package io;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.io.File;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import explicit.SMG;
 import prism.Prism;
 import prism.PrismException;
 
@@ -53,5 +59,42 @@ public class ExportSymbolicGamesTest
 		checkExport("[a] s'=2 : 8; [c] s'=3 : 3; [d] s'=3 : 1; [d] true : 2; [] s=2 & s'>s : 1;",
 				"<<1>>R{\"r\"}max=? [ F s=3 ]", 4 + 0.5 * 2 + 0.5 * 1,
 				"<<1>>R{\"r\"}min=? [ F s=3 ]", 0.25 * 3);
+	}
+
+	@Test
+	public void testActionsOfUnassignedChoices() throws PrismException
+	{
+		// Action e is not assigned to a player, so belongs to whoever owns the state (player 1 for state 2)
+		String model = "smg\n"
+				+ "player p1 [a] endplayer\n"
+				+ "player p2 [b] endplayer\n"
+				+ "module m s : [0..3] init 0;\n"
+				+ "[a] s=0 -> (s'=1); [e] s=0 -> (s'=2);\n"
+				+ "[b] s=1 -> (s'=2); [e] s=1 -> (s'=3);\n"
+				+ "[e] s=2 -> (s'=3); [] s=3 -> (s'=3); endmodule\n";
+		File umb = new File(dir, "model.umb");
+		Prism prism = ImportTestUtils.createPrism("mtbdd");
+		try {
+			prism.loadPRISMModel(prism.parseModelString(model));
+			prism.exportBuiltModel(umb, new ModelExportOptions(ModelExportFormat.UMB));
+		} finally {
+			prism.closeDown();
+		}
+		prism = ImportTestUtils.createPrism("explicit");
+		try {
+			prism.loadModelFromExplicitFiles(new UMBImporter(umb));
+			prism.buildModel();
+			SMG<?> smg = (SMG<?>) prism.getBuiltModelExplicit();
+			// Action for each player/successor
+			Set<String> choices = new TreeSet<>();
+			for (int s = 0; s < smg.getNumStates(); s++) {
+				for (int i = 0; i < smg.getNumChoices(s); i++) {
+					choices.add(smg.getPlayer(s) + ":" + s + "-" + smg.getAction(s, i) + "->" + smg.getSuccessorsIterator(s, i).next());
+				}
+			}
+			assertEquals(new TreeSet<>(Arrays.asList("0:0-a->1", "0:0-e->2", "1:1-b->2", "1:1-e->3", "0:2-e->3", "0:3-->3")), choices);
+		} finally {
+			prism.closeDown();
+		}
 	}
 }
