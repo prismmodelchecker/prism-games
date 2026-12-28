@@ -27,6 +27,7 @@
 package explicit;
 
 import java.util.BitSet;
+import java.util.List;
 
 import explicit.rewards.Rewards;
 import explicit.rewards.Rewards2RewardGenerator;
@@ -86,7 +87,12 @@ public class AppliedStrategyExplicit<Value> implements AppliedStrategy<Value>, M
 	{
 		this.strat = strat;
 		inducedModel = strat.constructInducedModel(options, map -> stateMap = map);
-		inducedModelInfo = new InducedModelInfo(origModelInfo, inducedModel.getModelType(), inducedModel.getVarList());
+		// If the induced model is still a game, get its players (some may have been removed)
+		List<String> playerNames = null;
+		if (inducedModel.getModelType().multiplePlayers()) {
+			playerNames = strat.getInducedPlayerNames(origModelInfo.getPlayerNames(), options.getMode());
+		}
+		inducedModelInfo = new InducedModelInfo(origModelInfo, inducedModel.getModelType(), inducedModel.getVarList(), playerNames);
 		RewardInfo rewardInfo = origRewardInfo != null ? origRewardInfo : new RewardInfo() {};
 		// Rewards are those attached to the induced model (copied from the original one)
 		inducedRewardGen = new Rewards2RewardGenerator<Value>(rewardInfo, inducedModel, inducedModel.getEvaluator())

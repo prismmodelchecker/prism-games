@@ -263,6 +263,46 @@ public class AppliedStrategyExplicitTest
 	}
 
 	@Test
+	public void playersOfInducedGames() throws Exception
+	{
+		// Properties for an induced game can refer to its players by name (or index)
+		String model = "smg\n"
+				+ "player p1 m, [a], [b] endplayer\n"
+				+ "player p2 [c], [d] endplayer\n"
+				+ "player p3 [e], [f] endplayer\n"
+				+ "module m s:[0..4] init 0;\n"
+				+ "[a] s=0 -> 0.5:(s'=1) + 0.5:(s'=2); [b] s=0 -> (s'=4);\n"
+				+ "[c] s=1 -> 0.9:(s'=3) + 0.1:(s'=4); [d] s=1 -> 0.5:(s'=3) + 0.5:(s'=4);\n"
+				+ "[e] s=2 -> 0.8:(s'=3) + 0.2:(s'=4); [f] s=2 -> 0.3:(s'=3) + 0.7:(s'=4); [] s>2 -> true; endmodule\n";
+		Prism prism = new Prism(new PrismDevNullLog());
+		prism.initialise();
+		try {
+			prism.setEngine(Prism.EXPLICIT);
+			prism.setGenStrat(true);
+			prism.loadPRISMModel(prism.parseModelString(model));
+			Result result = prism.modelCheck("<<p1>> Pmax=? [ F s=3 ]");
+			assertEquals(0.4, (Double) result.getResult(), 1e-6);
+			// Player 1 is removed in "reduce" mode
+			prism.applyStrategy(result.getStrategy(), AppliedStrategyExplicit.defaultOptions().setMode(InducedModelMode.REDUCE));
+			assertEquals(ModelType.SMG, prism.getModelType());
+			assertEquals(Arrays.asList("p2", "p3"), prism.getModelInfo().getPlayerNames());
+			assertEquals(0.6, (Double) prism.modelCheck("<<p2>> Pmax=? [ F s=3 ]").getResult(), 1e-6);
+			assertEquals(0.65, (Double) prism.modelCheck("<<p3>> Pmax=? [ F s=3 ]").getResult(), 1e-6);
+			assertEquals(0.65, (Double) prism.modelCheck("<<2>> Pmax=? [ F s=3 ]").getResult(), 1e-6);
+			assertEquals(0.85, (Double) prism.modelCheck("<<p2,p3>> Pmax=? [ F s=3 ]").getResult(), 1e-6);
+			assertThrows(PrismException.class, () -> prism.modelCheck("<<p1>> Pmax=? [ F s=3 ]"));
+			prism.unapplyStrategy();
+			// But not in "restrict" mode
+			prism.applyStrategy(result.getStrategy(), AppliedStrategyExplicit.defaultOptions().setMode(InducedModelMode.RESTRICT));
+			assertEquals(Arrays.asList("p1", "p2", "p3"), prism.getModelInfo().getPlayerNames());
+			assertEquals(0.4, (Double) prism.modelCheck("<<p1>> Pmax=? [ F s=3 ]").getResult(), 1e-6);
+			assertEquals(0.65, (Double) prism.modelCheck("<<p3>> Pmax=? [ F s=3 ]").getResult(), 1e-6);
+		} finally {
+			prism.closeDown();
+		}
+	}
+
+	@Test
 	public void simulateTransitionSuccRewards() throws PrismException
 	{
 		// State-action-state reward 6 or 2 for choice "a" in state 0: these are transition rewards

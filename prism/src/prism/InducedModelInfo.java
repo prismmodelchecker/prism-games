@@ -40,7 +40,8 @@ import parser.type.Type;
  * Model info for a model induced from another one, e.g., by applying a strategy.
  * Constants, actions, labels and modules are those of the original model,
  * but the model type, and possibly the variables, can differ
- * (e.g., a strategy with memory adds a variable for it).
+ * (e.g., a strategy with memory adds a variable for it), as can the players
+ * (e.g., those that a strategy decides for can be removed).
  * Partial observability is not preserved.
  */
 public class InducedModelInfo implements ModelInfo
@@ -51,18 +52,22 @@ public class InducedModelInfo implements ModelInfo
 	private ModelType modelType;
 	/** Variables of the induced model (null if the same as the original model) */
 	private VarList varList;
+	/** Names of the players of the induced model (null for the default for its model type) */
+	private List<String> playerNames;
 
 	/**
 	 * Create model info for a model induced from one with model info {@code origModelInfo}.
 	 * @param origModelInfo Model info for the original model
 	 * @param modelType Type of the induced model
 	 * @param varList Variables of the induced model (null if the same as the original model)
+	 * @param playerNames Names of the players of the induced model (null for the default for its model type)
 	 */
-	public InducedModelInfo(ModelInfo origModelInfo, ModelType modelType, VarList varList)
+	public InducedModelInfo(ModelInfo origModelInfo, ModelType modelType, VarList varList, List<String> playerNames)
 	{
 		this.origModelInfo = origModelInfo;
 		this.modelType = modelType;
 		this.varList = varList;
+		this.playerNames = playerNames;
 	}
 
 	/**
@@ -155,5 +160,11 @@ public class InducedModelInfo implements ModelInfo
 	public List<String> getLabelNames()
 	{
 		return origModelInfo.getLabelNames();
+	}
+
+	@Override
+	public List<String> getPlayerNames()
+	{
+		return playerNames == null ? ModelInfo.super.getPlayerNames() : playerNames;
 	}
 }
