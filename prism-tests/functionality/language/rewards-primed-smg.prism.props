@@ -11,3 +11,9 @@
 
 // RESULT: 6.948418
 <<p1>> R{"r"}min=? [ C<=6 ];
+
+// RESULT: 7.658536585
+<<p1>> R{"r_formula"}max=? [ F s>2 ];
+
+// RESULT: 7.529914529
+<<p1>> R{"r_formula"}min=? [ F s>2 ];

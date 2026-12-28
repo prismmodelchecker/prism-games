@@ -36,6 +36,17 @@ rewards "r"
 	[a1] true : 1;
 endrewards
 
+// The same, with primed variables in formulas
+formula to2 = s'=2;
+formula next = s'+1;
+rewards "r_formula"
+	[a0] to2 : 6;
+	[a0,b1] true : next;
+	[b0] s'=3 : 5;
+	[a1,b1] !to2 : 2;
+	[a1] true : 1;
+endrewards
+
 // The same, as expected values
 rewards "r_exp"
 	[a0,b0] s<2 : 0.5*6;

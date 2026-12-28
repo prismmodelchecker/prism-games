@@ -7,6 +7,9 @@
 <<p1>> R{"r_exp"}max=? [ F s>=2 ];
 
 // RESULT: 4.595507
+<<p1>> R{"r_formula"}max=? [ F s>=2 ];
+
+// RESULT: 4.595507
 <<p1>> R{"r"}min=? [ F s>=2 ];
 
 // RESULT: 4.595507
@@ -35,6 +38,9 @@
 
 // RESULT: 7.136
 <<p1:p2>>max=? ( R{"r"}[ C<=3 ] + R{"r2"}[ C<=3 ] );
+
+// RESULT: 7.136
+<<p1:p2>>max=? ( R{"r_formula"}[ C<=3 ] + R{"r2"}[ C<=3 ] );
 
 // RESULT: 7.136
 <<p1:p2>>max=? ( R{"r_exp"}[ C<=3 ] + R{"r2"}[ C<=3 ] );

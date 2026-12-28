@@ -33,6 +33,19 @@ rewards "r"
 	[] s=2 & s'>s : 3*(s'-s);
 endrewards
 
+// The same, with primed variables in formulas
+formula to2 = s'=2;
+formula step = s'-s;
+rewards "r_formula"
+	[a] to2 : 6;
+	[a] s'=3 : 1;
+	[b] s'=1 : 4;
+	[b] true : 1;
+	[c] to2 : 5;
+	[d] true : 2*(step+s);
+	[] s=2 & step>0 : 3*step;
+endrewards
+
 // Only primed items
 rewards "succ"
 	[c] s'=2 : 1;
