@@ -45,4 +45,13 @@ public class ExportSymbolicGamesTest
 				"<<1>>R{\"r\"}max=? [ F s=3 ]", 4 + 0.5 * 2 + 0.5 * 1,
 				"<<1>>R{\"r\"}min=? [ F s=3 ]", 0.25 * 3);
 	}
+
+	@Test
+	public void testStateActionStateRewards() throws PrismException
+	{
+		// The same, with some rewards depending on the successor
+		checkExport("[a] s'=2 : 8; [c] s'=3 : 3; [d] s'=3 : 1; [d] true : 2; [] s=2 & s'>s : 1;",
+				"<<1>>R{\"r\"}max=? [ F s=3 ]", 4 + 0.5 * 2 + 0.5 * 1,
+				"<<1>>R{\"r\"}min=? [ F s=3 ]", 0.25 * 3);
+	}
 }

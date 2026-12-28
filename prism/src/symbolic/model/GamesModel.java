@@ -165,6 +165,11 @@ public class GamesModel extends NondetModel implements PlayerInfoOwner
 		NondetModel equivMDP =  new NondetModel(transMDP, start, allDDRowVars, allDDColVars, allDDNondetVarsMDP, modelVariables,
 												varList, varDDRowVars, varDDColVars);
 		equivMDP.setRewards(stateRewards, transRewardsMDP, rewardStructNames);
+		JDDNode transSuccRewardsMDP[] = new JDDNode[transSuccRewards.length];
+		for (int i = 0; i < transSuccRewards.length; i++) {
+			transSuccRewardsMDP[i] = JDD.SumAbstract(transSuccRewards[i].copy(), allDDPlayerVars);
+		}
+		equivMDP.setTransSuccRewards(transSuccRewardsMDP);
 
 		equivMDP.setSynchs((Vector<String>)synchs);
 	

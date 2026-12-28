@@ -1,4 +1,4 @@
-// Not supported by the symbolic engines (for SMGs)
+// Not supported by the MTBDD engine (for SMGs)
 
 // RESULT: 7.658536585
 <<p1>> R{"r"}max=? [ Fc s=3 ];

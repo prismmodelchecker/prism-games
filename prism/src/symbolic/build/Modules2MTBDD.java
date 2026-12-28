@@ -88,7 +88,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 	private JDDNode start;				// dd for start state
 	private JDDNode stateRewards[];		// dds for state rewards
 	private JDDNode transRewards[];		// dds for transition rewards
-	private JDDNode transSuccRewards[];	// dds for transition successor rewards (MDPs only; null if none)
+	private JDDNode transSuccRewards[];	// dds for transition successor rewards (MDPs/SMGs only; null if none)
 	private JDDNode transActions;	// dd for transition action labels (MDPs)
 	private JDDNode transPerAction[];	// dds for transitions for each action (D/CTMCs)
 	private JDDNode transInd;	// dds for independent bits of trans
@@ -3298,15 +3298,21 @@ public class Modules2MTBDD extends PrismNativeComponent
 		JDDNode ddPlayerNoneStates = JDD.GreaterThan(ddPlayerNoneTrans.copy(), 0);
 		ddPlayerNoneStates = JDD.ThereExists(JDD.ThereExists(ddPlayerNoneStates, allDDNondetVars), allDDColVars);
 
-		// Also extract transition rewards for each player (and unassigned)
-		JDDNode ddPlayerTransRewards[][] = new JDDNode[numRewardStructs][numPlayers];
-		JDDNode ddPlayerNoneTransRewards[] = new JDDNode[numRewardStructs];
-		for (int j = 0; j < numRewardStructs; j++) {
+		// Also extract transition rewards for each player (and unassigned),
+		// treating any transition successor rewards in the same way
+		int numTransRewards = (transSuccRewards != null ? 2 : 1) * numRewardStructs;
+		JDDNode allTransRewards[] = Arrays.copyOf(transRewards, numTransRewards);
+		if (transSuccRewards != null) {
+			System.arraycopy(transSuccRewards, 0, allTransRewards, numRewardStructs, numRewardStructs);
+		}
+		JDDNode ddPlayerTransRewards[][] = new JDDNode[numTransRewards][numPlayers];
+		JDDNode ddPlayerNoneTransRewards[] = new JDDNode[numTransRewards];
+		for (int j = 0; j < numTransRewards; j++) {
 			ddPlayerTransRewards[j] = new JDDNode[numPlayers];
 			for (int p = 0; p < numPlayers; p++) {
-				ddPlayerTransRewards[j][p] = JDD.Restrict(transRewards[j].copy(), ddPlayerCubes[p].copy());
+				ddPlayerTransRewards[j][p] = JDD.Restrict(allTransRewards[j].copy(), ddPlayerCubes[p].copy());
 			}
-			ddPlayerNoneTransRewards[j] = JDD.Restrict(transRewards[j].copy(), ddPlayerNoneCube.copy());
+			ddPlayerNoneTransRewards[j] = JDD.Restrict(allTransRewards[j].copy(), ddPlayerNoneCube.copy());
 		}
 
 		// Check for overlaps in player-controlled states
@@ -3329,14 +3335,14 @@ public class Modules2MTBDD extends PrismNativeComponent
 		for (int p = 0; p < numPlayers; p++) {
 			ddPlayerTrans[p] = JDD.Plus(ddPlayerTrans[p], JDD.Times(ddPlayerNoneTrans.copy(), ddPlayerStates[p].copy()));
 			ddPlayerNoneTrans = JDD.Times(ddPlayerNoneTrans, JDD.Not(ddPlayerStates[p].copy()));
-			for (int j = 0; j < numRewardStructs; j++) {
+			for (int j = 0; j < numTransRewards; j++) {
 				ddPlayerTransRewards[j][p] = JDD.Plus(ddPlayerTransRewards[j][p], JDD.Times(ddPlayerNoneTransRewards[j].copy(), ddPlayerStates[p].copy()));
 				ddPlayerNoneTransRewards[j] = JDD.Times(ddPlayerNoneTransRewards[j], JDD.Not(ddPlayerStates[p].copy()));
 			}
 		}
 		// Add any remaining unassigned actions to player 1
 		ddPlayerTrans[0] = JDD.Plus(ddPlayerTrans[0], ddPlayerNoneTrans.copy());
-		for (int j = 0; j < numRewardStructs; j++) {
+		for (int j = 0; j < numTransRewards; j++) {
 			ddPlayerTransRewards[j][0] = JDD.Plus(ddPlayerTransRewards[j][0], ddPlayerNoneTransRewards[j].copy());
 		}
 		JDD.Deref(ddPlayerStates[0]);
@@ -3351,12 +3357,16 @@ public class Modules2MTBDD extends PrismNativeComponent
 		}
 
 		// Reconstruct trans rewards
-		for (int j = 0; j < numRewardStructs; j++) {
-			JDD.Deref(transRewards[j]);
-			transRewards[j] = JDD.Constant(0);
+		for (int j = 0; j < numTransRewards; j++) {
+			JDD.Deref(allTransRewards[j]);
+			allTransRewards[j] = JDD.Constant(0);
 			for (int p = 0; p < numPlayers; p++) {
-				transRewards[j] = JDD.Plus(transRewards[j], JDD.Times(ddPlayerCubes[p].copy(), ddPlayerTransRewards[j][p].copy()));
+				allTransRewards[j] = JDD.Plus(allTransRewards[j], JDD.Times(ddPlayerCubes[p].copy(), ddPlayerTransRewards[j][p].copy()));
 			}
+		}
+		System.arraycopy(allTransRewards, 0, transRewards, 0, numRewardStructs);
+		if (transSuccRewards != null) {
+			System.arraycopy(allTransRewards, numRewardStructs, transSuccRewards, 0, numRewardStructs);
 		}
 
 		// Derefs
@@ -3365,7 +3375,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 		JDD.Deref(ddPlayerNoneCube);
 		JDD.Deref(ddPlayerNoneTrans);
 		JDD.Deref(ddPlayerNoneStates);
-		for (int j = 0; j < numRewardStructs; j++) {
+		for (int j = 0; j < numTransRewards; j++) {
 			JDD.DerefArray(ddPlayerTransRewards[j], numPlayers);
 			JDD.Deref(ddPlayerNoneTransRewards[j]);
 		}
@@ -3393,7 +3403,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 			sysDDs.ind.rewards[j] = JDD.Constant(0);
 			for (i = 0; i < numSynchs; i++) sysDDs.synchs[i].rewards[j] = JDD.Constant(0);
 		}
-		// For MDPs, state-action-state rewards (transition reward items with primed variables)
+		// For MDPs/SMGs, state-action-state rewards (transition reward items with primed variables)
 		// are stored separately, as transition successor rewards (for D/CTMCs, they can be stored with the other transition rewards)
 		transSuccRewards = null;
 		boolean anySuccRewards = false;
@@ -3403,10 +3413,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 		if (anySuccRewards && doSymmetry) {
 			throw new PrismNotSupportedException("Symmetry reduction is not supported for models with state-action-state rewards");
 		}
-		if (anySuccRewards && modelType == ModelType.SMG) {
-			throw new PrismNotSupportedException("State-action-state rewards are not supported for " + modelType + "s by the symbolic engines");
-		}
-		if (anySuccRewards && modelType == ModelType.MDP) {
+		if (anySuccRewards && (modelType == ModelType.MDP || modelType == ModelType.SMG)) {
 			transSuccRewards = new JDDNode[numRewardStructs];
 			for (j = 0; j < numRewardStructs; j++) {
 				transSuccRewards[j] = JDD.Constant(0);
@@ -3476,7 +3483,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 					// record states with infinite/NaN rewards (an error only if reachable)
 					addNonFiniteRewardErrors(item, rs.getReward(i));
 					// add result to rewards
-					// (for MDPs, state-action-state rewards, which depend on the successor state, are kept separate)
+					// (for MDPs/SMGs, state-action-state rewards, which depend on the successor state, are kept separate)
 					if (transSuccRewards != null && rs.getRewardStructItem(i).isTransitionSuccReward()) {
 						transSuccRewards[j] = JDD.Plus(transSuccRewards[j], item);
 					} else {
