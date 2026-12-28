@@ -1,0 +1,15 @@
+// Not supported by the symbolic engines (for SMGs)
+
+// RESULT: 7.658536585
+<<p1>> R{"r"}max=? [ Fc s=3 ];
+
+// Co-safe LTL (X is always true here)
+// RESULT: 7.658536585
+<<p1>> R{"r"}max=? [ F (s>2 & X s>2) ];
+
+// Rewards only count if the target is reached, so expected rewards would be wrong
+// RESULT: Error:F0
+<<p1>> R{"r"}max=? [ F0 s=3 ];
+
+// RESULT: Error:F0
+<<p1>> R{"succ"}max=? [ F0 s=3 ];

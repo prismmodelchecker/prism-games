@@ -1365,6 +1365,12 @@ public class ProbModelChecker extends NonProbModelChecker
 
 		// Build rewards for the index specified in the R operator
 		int r = expr.getRewardStructIndexByIndexObject(getRewardGenerator(model), constantValues);
+		// For R[F0], rewards only count on paths that reach the target, which can depend on the same successor
+		// as a state-action-state reward, so it would not be correct to use expected rewards for these
+		if (expr.getExpression() instanceof ExpressionTemporal && ((ExpressionTemporal) expr.getExpression()).getOperator() == ExpressionTemporal.R_F0
+				&& getRewardGenerator(model).rewardStructHasTransitionSuccRewards(r)) {
+			throw new PrismNotSupportedException("State-action-state rewards are not supported for the F0 reward operator");
+		}
 		mainLog.println("Building reward structure...");
 		// Instantaneous-reward properties (e.g. R=?[I=k]) look up a single state's reward
 		// rather than cumulating rewards, so negative rewards are not an issue there

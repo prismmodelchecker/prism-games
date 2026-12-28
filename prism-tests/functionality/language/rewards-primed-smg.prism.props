@@ -1,0 +1,13 @@
+// Results checked against a model that has an extra state for each reward
+
+// RESULT: 7.658536585
+<<p1>> R{"r"}max=? [ F s>2 ];
+
+// RESULT: 7.529914529
+<<p1>> R{"r"}min=? [ F s>2 ];
+
+// RESULT: 7.56916
+<<p1>> R{"r"}max=? [ C<=6 ];
+
+// RESULT: 6.948418
+<<p1>> R{"r"}min=? [ C<=6 ];

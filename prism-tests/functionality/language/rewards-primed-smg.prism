@@ -1,0 +1,40 @@
+// Transition rewards that use primed variables (state-action-state rewards), for a turn-based game
+
+smg
+
+player p1
+	m, [a], [b]
+endplayer
+
+player p2
+	[c], [d]
+endplayer
+
+module m
+
+	s:[0..4] init 0;
+
+	[a] s=0 -> 0.5:(s'=1) + 0.3:(s'=2) + 0.2:(s'=3);
+	[b] s=0 -> 0.6:(s'=1) + 0.4:(s'=3);
+	[c] s=1 -> 0.5:(s'=0) + 0.5:(s'=2);
+	[d] s=1 -> 0.4:(s'=3) + 0.3:(s'=0) + 0.3:(s'=4);
+	[] s=2 -> 0.7:(s'=3) + 0.3:(s'=0);
+	[] s>2 -> true;
+
+endmodule
+
+rewards "r"
+	[a] s'=2 : 6;
+	[a] s'=3 : 1;
+	[b] s'=1 : 4;
+	[b] true : 1;
+	[c] s'=2 : 5;
+	[d] true : 2*s';
+	[] s=2 & s'>s : 3*(s'-s);
+endrewards
+
+// Only primed items
+rewards "succ"
+	[c] s'=2 : 1;
+	[d] s'=4 : 1;
+endrewards

@@ -242,6 +242,9 @@ public class FastAdaptiveUniformisationModelChecker extends PrismComponent
 			throw new PrismException("Ratio rewards not supported with the selected engine and module type.");
 		}
 		RewardStruct rewStruct = modulesFile.getRewardStruct(expr.getRewardStructIndexByIndexObject(modulesFile.getRewardStructNames(), constantValues));
+		if (rewStruct.getNumTransSuccItems() > 0) {
+			throw new PrismNotSupportedException("Fast adaptive uniformisation does not support state-action-state rewards");
+		}
 		fau.setRewardStruct(rewStruct);
 		fau.setConstantValues(constantValues);
 		fau.computeTransientProbsAdaptive(time);

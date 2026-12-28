@@ -1,5 +1,6 @@
 package io;
 
+import static io.ImportTestUtils.importerForText;
 import static io.ImportTestUtils.importerForTextFiles;
 
 import java.io.File;
@@ -68,5 +69,26 @@ public class ImportGamesTest
 		checkFails("sum to 0.9", HEADER + "0:0 0 1 0.5 a\n0:0 0 2 0.4 a\n1:1 0 1 1 b\n2:0 0 2 1 a\n");
 		checkFails("is negative", HEADER + "0:0 0 1 -0.5 a\n0:0 0 2 1.5 a\n1:1 0 1 1 b\n2:0 0 2 1 a\n");
 		checkFails("state index 3 is too large", HEADER + "0:0 0 1 0.5 a\n0:0 0 3 0.5 a\n1:1 0 1 1 b\n2:0 0 2 1 a\n");
+	}
+
+	private void checkRewards(double expected, String tra, String trew) throws PrismException
+	{
+		ImportTestUtils.check("explicit", importerForText(dir, tra, trew), "<<1>>R{1}max=? [ Fc x=1 ]", expected);
+	}
+
+	@Test
+	public void testTransitionRewards() throws PrismException
+	{
+		// Checking which rewards depend on the successor needs the transitions file, which includes the players
+		String tra = HEADER + TRANSITIONS;
+		String end = "1:1 0 1 1 b\n2:0 0 2 1 a\n";
+		checkRewards(10, tra, "3 3 2\n0 0 1 10\n0 0 2 10\n");
+		// Choices not in order
+		checkRewards(10, HEADER + "1:1 0 1 1 b\n0:0 0 1 0.5 a\n0:0 0 2 0.5 a\n2:0 0 2 1 a\n", "3 3 2\n0 0 1 10\n0 0 2 10\n");
+		// A row for a transition with probability zero, which is omitted from the model
+		checkRewards(10, "# Transitions (SMG)\n3:2 3 5\n0:0 0 0 0 a\n0:0 0 1 0.5 a\n0:0 0 2 0.5 a\n" + end, "3 3 3\n0 0 0 7\n0 0 1 10\n0 0 2 10\n");
+		// State-action-state rewards: a missing row, or different values
+		checkRewards(5, tra, "3 3 1\n0 0 1 10\n");
+		checkRewards(6, tra, "3 3 2\n0 0 1 10\n0 0 2 2\n");
 	}
 }

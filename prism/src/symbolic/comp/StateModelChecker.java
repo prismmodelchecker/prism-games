@@ -1932,19 +1932,21 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 		JDDNode transRewards = null;
 		if (model.getNumRewardStructs() == 0)
 			throw new PrismException("Model has no rewards specified");
+		// Any transition successor rewards (MDPs only) are included, as expected values
+		NondetModel nondetModel = (model instanceof NondetModel) ? (NondetModel) model : null;
 		if (rs == null) {
-			transRewards = model.getTransRewards(0);
+			transRewards = (nondetModel != null) ? nondetModel.getExpectedTransRewards(0) : model.getTransRewards(0);
 		} else if (rs instanceof Expression) {
 			int i = ((Expression) rs).evaluateInt(constantValues);
 			rs = Integer.valueOf(i); // for better error reporting below
-			transRewards = model.getTransRewards(i - 1);
+			transRewards = (nondetModel != null) ? nondetModel.getExpectedTransRewards(i - 1) : model.getTransRewards(i - 1);
 		} else if (rs instanceof String) {
-			transRewards = model.getTransRewards((String) rs);
+			transRewards = (nondetModel != null) ? nondetModel.getExpectedTransRewards((String) rs) : model.getTransRewards((String) rs);
 		}
 		if (transRewards == null)
 			throw new PrismException("Invalid reward structure index \"" + rs + "\"");
 		checkFiniteRewards(transRewards, "Transition");
-		return transRewards; 
+		return transRewards;
 	}
 
 	/**
@@ -2044,6 +2046,9 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 			modelGen.exploreState(state);
 			for (int i = 0; i < modelGen.getNumChoices(); i++) {
 				modelGen.getStateActionReward(r, state, modelGen.getChoiceAction(i), false);
+				for (int j = 0; j < modelGen.getNumTransitions(i); j++) {
+					modelGen.getStateActionStateReward(r, state, modelGen.getChoiceAction(i), modelGen.computeTransitionTarget(i, j), false);
+				}
 			}
 		}
 	}
