@@ -230,6 +230,12 @@ public class ChoiceListFlexi<Value> implements Choice<Value>
 	}
 
 	@Override
+	public Command getCommand()
+	{
+		return command;
+	}
+
+	@Override
 	public String getModuleOrAction()
 	{
 		// Action label (or absence of) will be the same for all updates in a choice

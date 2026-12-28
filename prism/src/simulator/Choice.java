@@ -28,6 +28,7 @@ package simulator;
 
 import parser.State;
 import parser.VarList;
+import parser.ast.Command;
 import parser.ast.Expression;
 import prism.ModelType;
 import prism.PrismException;
@@ -51,6 +52,11 @@ public interface Choice<Value>
 	 */
 	public int getModuleOrActionIndex();
 	
+	/**
+	 * Get the command that the choice comes from (for a synchronous choice, that of the first module).
+	 */
+	public Command getCommand();
+
 	/**
 	 * Get the module/action for this choice, as a string
 	 * (form is "module" or "[action]")

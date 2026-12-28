@@ -1,0 +1,26 @@
+// Owners of actions in an SMG that are renamed or hidden by system...endsystem.
+// The b of M2 is renamed to a, so belongs to p1, and synchronises with the a of M1.
+// The d of M1 is hidden but still belongs to p2.
+
+smg
+
+player p1 [a], [c] endplayer
+player p2 [b], [d] endplayer
+
+module M1
+	x : [0..4] init 0;
+
+	[a] x=0 -> 0.5:(x'=1) + 0.5:(x'=2);
+	[c] x=0 -> 0.2:(x'=1) + 0.8:(x'=3);
+	[b] x=1 -> (x'=4);
+	[d] x=1 -> (x'=3);
+	[] x>1 -> true;
+endmodule
+
+module M2
+	y : [0..1] init 0;
+
+	[b] y=0 -> (y'=1);
+endmodule
+
+system ((M2{b<-a}) || M1)/{d} endsystem

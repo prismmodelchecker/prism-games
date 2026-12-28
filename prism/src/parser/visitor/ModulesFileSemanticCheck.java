@@ -86,6 +86,9 @@ public class ModulesFileSemanticCheck extends SemanticCheck
 			n = e.getNumModules();
 			for (i = 0; i < n; i++) {
 				int k = v.indexOf(e.getModuleName(i));
+				if (k == -1) {
+					throw new PrismLangException("Module " + e.getModuleName(i) + " does not appear in the \"system\" construct", e.getSystemDefn());
+				}
 				if (v.indexOf(e.getModuleName(i), k + 1) != -1) {
 					throw new PrismLangException("Module " + e.getModuleName(i) + " appears more than once in the \"system\" construct", e.getSystemDefn());
 				}
@@ -102,12 +105,22 @@ public class ModulesFileSemanticCheck extends SemanticCheck
 		return null;
 	}
 
+	public Object visit(SystemModule e) throws PrismLangException
+	{
+		// Make sure module exists
+		if (modulesFile.getModuleIndex(e.getName()) == -1)
+			throw new PrismLangException("Module " + e.getName() + " in \"system\" construct does not exist", e);
+		return null;
+	}
+
 	public Object visit(SystemReference e) throws PrismLangException
 	{
 		// Make sure referenced system exists
-		if (modulesFile.getSystemDefnByName(e.getName()) == null)
+		SystemDefn ref = modulesFile.getSystemDefnByName(e.getName());
+		if (ref == null)
 			throw new PrismLangException("Reference to system " + e.getName() + " which does not exist", e);
-		return null;
+		// Check its contents too (cyclic references have already been ruled out)
+		return ref.accept(this);
 	}
 	
 	public Object visit(FormulaList e) throws PrismLangException

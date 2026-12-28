@@ -1252,8 +1252,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 	 * (for updates that refer to primed variables). If this is known to be the case
 	 * (see {@link ErrorStates.Source#approximate}) and a state gives no error, then it does not have one.
 	 * For others, up to {@link #MAX_ERROR_STATES_CHECKED} states are tried;
-	 * if none gives an error, the error recorded during translation is reported
-	 * (as it is if explicit exploration is not possible, i.e., for system...endsystem).
+	 * if none gives an error, the error recorded during translation is reported.
 	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
 	 * @param reach BDD of the reachable states
 	 */
@@ -1266,16 +1265,9 @@ public class Modules2MTBDD extends PrismNativeComponent
 		}
 		JDDNode first = null;
 		try {
-			// (explicit exploration does not support system...endsystem: then just report the recorded error)
-			ModulesFileModelGenerator<Double> modelGen = null;
-			if (modulesFile.getSystemDefn() == null) {
-				modelGen = ModulesFileModelGenerator.createForDoubles((ModulesFile) modulesFile.deepCopy(), this);
-			}
-			if (modelGen == null) {
-				first = JDD.RestrictToFirst(candidates.copy(), allDDRowVars);
-			}
+			ModulesFileModelGenerator<Double> modelGen = ModulesFileModelGenerator.createForDoubles((ModulesFile) modulesFile.deepCopy(), this);
 			int numChecked = 0;
-			while (modelGen != null && numChecked < MAX_ERROR_STATES_CHECKED && !candidates.equals(JDD.ZERO)) {
+			while (numChecked < MAX_ERROR_STATES_CHECKED && !candidates.equals(JDD.ZERO)) {
 				JDDNode stateDD = JDD.RestrictToFirst(candidates.copy(), allDDRowVars);
 				// explore the state explicitly (which throws an exception for an error)
 				try {
@@ -2355,12 +2347,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 		// for an SMG, check which player owns the action/module and add player encoding
 		// (done last, so that errors are over row (and column) variables only)
 		if (modelType == ModelType.SMG) {
-			int player;
-			if (command.getSynch().isEmpty()) {
-				player = modulesFile.getPlayerForModule(command.getParent().getName());
-			} else {
-				player = modulesFile.getPlayerForAction(command.getSynch());
-			}
+			int player = modulesFile.getPlayerForCommand(command);
 			if (player != -1) {
 				guardDD = JDD.Apply(JDD.TIMES, guardDD, ddPlayerVars[player].copy());
 			} else {

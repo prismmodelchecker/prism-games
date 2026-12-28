@@ -744,6 +744,70 @@ public class ModulesFile extends ASTElement implements ModelInfo, RewardGenerato
 	}
 
 	/**
+	 * Get the (index of the) player that owns the transitions of a command.
+	 * This is the owner of its action or, if it is unlabelled, of its module.
+	 * If the action is renamed by system...endsystem, this is the owner of the new action;
+	 * hiding an action does not change its owner. So commands that synchronise have the same owner.
+	 * Players are 0-indexed; returns -1 if no owner found.
+	 */
+	public int getPlayerForCommand(Command command)
+	{
+		String module = command.getParent().getName();
+		String action = command.getSynch();
+		if (action.isEmpty()) {
+			return getPlayerForModule(module);
+		}
+		if (getSystemDefn() != null) {
+			// Find the action after any renaming, working outwards from the module
+			List<SystemDefn> path = new ArrayList<>();
+			findModuleInSystemDefn(getSystemDefn(), module, path);
+			for (SystemDefn sys : path) {
+				if (sys instanceof SystemRename) {
+					action = ((SystemRename) sys).getNewName(action);
+				} else if (sys instanceof SystemHide && ((SystemHide) sys).containsAction(action)) {
+					break;
+				}
+			}
+		}
+		return getPlayerForAction(action);
+	}
+
+	/**
+	 * Find a module in a system...endsystem definition (or those that it refers to).
+	 * If present, return true and add all parts of the definition that contain it to {@code path}, innermost first.
+	 */
+	private boolean findModuleInSystemDefn(SystemDefn sys, String module, List<SystemDefn> path)
+	{
+		boolean found = false;
+		if (sys instanceof SystemModule) {
+			found = ((SystemModule) sys).getName().equals(module);
+		} else if (sys instanceof SystemReference) {
+			found = findModuleInSystemDefn(getSystemDefnByName(((SystemReference) sys).getName()), module, path);
+		} else if (sys instanceof SystemBrackets) {
+			found = findModuleInSystemDefn(((SystemBrackets) sys).getOperand(), module, path);
+		} else if (sys instanceof SystemHide) {
+			found = findModuleInSystemDefn(((SystemHide) sys).getOperand(), module, path);
+		} else if (sys instanceof SystemRename) {
+			found = findModuleInSystemDefn(((SystemRename) sys).getOperand(), module, path);
+		} else if (sys instanceof SystemParallel) {
+			found = findModuleInSystemDefn(((SystemParallel) sys).getOperand1(), module, path)
+					|| findModuleInSystemDefn(((SystemParallel) sys).getOperand2(), module, path);
+		} else if (sys instanceof SystemInterleaved) {
+			for (int i = 0; i < ((SystemInterleaved) sys).getNumOperands() && !found; i++) {
+				found = findModuleInSystemDefn(((SystemInterleaved) sys).getOperand(i), module, path);
+			}
+		} else if (sys instanceof SystemFullParallel) {
+			for (int i = 0; i < ((SystemFullParallel) sys).getNumOperands() && !found; i++) {
+				found = findModuleInSystemDefn(((SystemFullParallel) sys).getOperand(i), module, path);
+			}
+		}
+		if (found) {
+			path.add(sys);
+		}
+		return found;
+	}
+
+	/**
 	 * Get the (index of the) player that owns module/action {@code a},
 	 * which is either of the form "[act]" or " module" for an action or module, respectively.
 	 * Players are 0-indexed; returns -1 if no owner found.
@@ -1210,7 +1274,7 @@ public class ModulesFile extends ASTElement implements ModelInfo, RewardGenerato
 		SystemDefn defaultSystemDefn = getSystemDefn();
 		if (defaultSystemDefn != null) {
 			defaultSystemDefn.getSynchs(synchs, this);
-			unlabelled |= defaultSystemDefn.containsSystemHide();
+			unlabelled |= defaultSystemDefn.containsSystemHide(this);
 		}
 
 		// Put all synchronising actions in the action list

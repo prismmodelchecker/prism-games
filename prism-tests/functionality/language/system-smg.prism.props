@@ -1,0 +1,25 @@
+// RESULT: 8
+filter(count, true, true);
+
+// p1 can choose the synchronised a
+// RESULT: 1
+<<p1>> Pmax=? [ F y=1 ];
+
+// RESULT: 0
+<<p2>> Pmax=? [ F y=1 ];
+
+// RESULT: 0.8
+<<p1>> Pmax=? [ F x=3 ];
+
+// RESULT: 0.5
+<<p1>> Pmin=? [ F x=3 ];
+
+// p2 decides between b and the hidden d
+// RESULT: 0
+<<p1>> Pmax=? [ F x=4 ];
+
+// RESULT: 0.2
+<<p2>> Pmax=? [ F x=4 ];
+
+// RESULT: 0.5
+<<p1,p2>> Pmax=? [ F x=4 ];

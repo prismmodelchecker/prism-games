@@ -251,9 +251,9 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 			evalInt = eval.createIntervalEvaluator();
 		}
 		
-		// No support for system...endsystem yet
-		if (modulesFile.getSystemDefn() != null) {
-			throw new PrismNotSupportedException("The system...endsystem construct is not currently supported");
+		// No support for system...endsystem for real-time models or concurrent games
+		if (modulesFile.getSystemDefn() != null && (modulesFile.getModelType().realTime() || modulesFile.getModelType().concurrent())) {
+			throw new PrismNotSupportedException("The system...endsystem construct is not currently supported for " + modulesFile.getModelType() + "s");
 		}
 		
 		// Store basic model info
@@ -579,8 +579,7 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 		TransitionList<?> transitions = getTransitionList();
 		int nc = getNumChoices();
 		for (int i = 0; i < nc; i++) {
-			String modAct = transitions.getChoiceModuleOrAction(i);
-			int iPlayer = modulesFile.getPlayerForModuleOrAction(modAct);
+			int iPlayer = modulesFile.getPlayerForCommand(transitions.getChoice(i).getCommand());
 			if (player != -1 && iPlayer != -1 && iPlayer != player) {
 				throw new PrismException("Choices for both player " + (player + 1) + " and " + (iPlayer + 1) + " in state " + exploreState);
 			}
@@ -602,8 +601,7 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 			else {
 				List<String> acts = new ArrayList<>();
 				for (int i = 0; i < nc; i++) {
-					String modAct = transitions.getChoiceModuleOrAction(i);
-					if (modulesFile.getPlayerForModuleOrAction(modAct) == -1) {
+					if (modulesFile.getPlayerForCommand(transitions.getChoice(i).getCommand()) == -1) {
 						acts.add(getChoiceActionString(i));
 					}
 				}
