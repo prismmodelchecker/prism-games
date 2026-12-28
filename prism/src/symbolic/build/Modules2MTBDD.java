@@ -1280,6 +1280,10 @@ public class Modules2MTBDD extends PrismNativeComponent
 							modelGen.computeTransitionTarget(i, j);
 						}
 					}
+					// and the player that owns the state, for games
+					if (modelType == ModelType.SMG) {
+						modelGen.getPlayerOwningState();
+					}
 					// and the rewards (negative values are allowed here, as in symbolic model construction)
 					for (int r = 0; r < modelGen.getNumRewardStructs(); r++) {
 						modelGen.getStateReward(r, state, true);
@@ -3310,23 +3314,24 @@ public class Modules2MTBDD extends PrismNativeComponent
 			ddPlayerNoneTransRewards[j] = JDD.Restrict(allTransRewards[j].copy(), ddPlayerNoneCube.copy());
 		}
 
-		// Check for overlaps in player-controlled states
-		JDDNode ddPlayerOverlaps = JDD.Constant(0);
+		// Record as errors the states where more than one player has choices
+		JDDNode ddOwned = JDD.Constant(0);
+		JDDNode ddOverlaps = JDD.Constant(0);
 		for (int p = 0; p < numPlayers; p++) {
-			ddPlayerOverlaps = JDD.Plus(ddPlayerOverlaps, ddPlayerStates[p].copy());
+			ddOverlaps = JDD.Or(ddOverlaps, JDD.And(ddOwned.copy(), ddPlayerStates[p].copy()));
+			ddOwned = JDD.Or(ddOwned, ddPlayerStates[p].copy());
 		}
-		ddPlayerOverlaps = JDD.GreaterThan(ddPlayerOverlaps, 1);
-//		if (!ddPlayerOverlaps.equals(JDD.ZERO)) {
-//			JDD.Deref(ddPlayerOverlaps);
-//			JDD.PrintVector(ddPlayerOverlaps, allDDRowVars, JDD.LIST);
-//			throw new PrismException("There are states with multiple players enabled");
-//		}
-		JDD.Deref(ddPlayerOverlaps);
+		errorStates.add(ddOverlaps, "Choices for more than one player", null);
+		// And those with more than one choice, none of which is assigned to a player
+		// (the cube for no player is added so that each choice is counted just once)
+		JDDNode ddNoneChoices = JDD.ThereExists(JDD.GreaterThan(ddPlayerNoneTrans.copy(), 0), allDDColVars);
+		ddNoneChoices = JDD.SumAbstract(JDD.Times(ddNoneChoices, ddPlayerNoneCube.copy()), allDDNondetVars);
+		errorStates.add(JDD.And(JDD.GreaterThan(ddNoneChoices, 1), JDD.Not(ddOwned)), "There are multiple choices not assigned to any player", null);
+		errorStatesDD = JDD.Or(errorStatesDD, JDD.And(errorStates.takeStates(), range.copy()));
 
 		// Add transitions from unassigned actions to the relevant player
 		// i.e., to the player that owns the state in which they occur.
 		// Do this for both the transition matrix and any transition rewards
-		// (TODO: check that there is no nondeterminism, left afterwards)
 		for (int p = 0; p < numPlayers; p++) {
 			ddPlayerTrans[p] = JDD.Plus(ddPlayerTrans[p], JDD.Times(ddPlayerNoneTrans.copy(), ddPlayerStates[p].copy()));
 			ddPlayerNoneTrans = JDD.Times(ddPlayerNoneTrans, JDD.Not(ddPlayerStates[p].copy()));
@@ -3336,6 +3341,7 @@ public class Modules2MTBDD extends PrismNativeComponent
 			}
 		}
 		// Add any remaining unassigned actions to player 1
+		// (if there is more than one choice in a state, this is an error: see above)
 		ddPlayerTrans[0] = JDD.Plus(ddPlayerTrans[0], ddPlayerNoneTrans.copy());
 		for (int j = 0; j < numTransRewards; j++) {
 			ddPlayerTransRewards[j][0] = JDD.Plus(ddPlayerTransRewards[j][0], ddPlayerNoneTransRewards[j].copy());

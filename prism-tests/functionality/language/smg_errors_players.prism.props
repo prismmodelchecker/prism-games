@@ -1,0 +1,4 @@
+// RESULT (CASE=1): 1
+// RESULT (CASE=2): Error:Choices for both player,in state (2,0)
+// RESULT (CASE=3): Error:multiple choices,in state (1,0),not assigned to any player
+<<p1>> Pmax=? [ F x=2 ];

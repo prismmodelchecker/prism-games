@@ -1,0 +1,40 @@
+// Errors in an SMG if it is not clear which player owns a (reachable) state.
+// CASE=1: errors, but only in unreachable states (so no error)
+// CASE=2: both players have choices in a state
+// CASE=3: several choices in a state, none of which is assigned to a player
+
+smg
+
+player p1 [a] endplayer
+player p2 [b], [d] endplayer
+
+const int CASE;
+
+module M
+	x : [0..3] init 0;
+
+	// several choices that are not assigned, but the state belongs to p1
+	[a] x=0 -> (x'=1);
+	[c] x=0 -> (x'=2);
+	[] x=0 -> true;
+	// the only choice, not assigned
+	[c] x=1 -> 0.5:(x'=0) + 0.5:(x'=2);
+	// just p2
+	[b] x=2 -> (x'=0);
+	[d] x=2 -> true;
+
+	[a] CASE=2 & x=2 -> true;
+	[] CASE=3 & x=1 -> true;
+
+	// unreachable
+	[a] x=3 -> true;
+	[b] x=3 -> true;
+endmodule
+
+module N
+	y : [0..1] init 0;
+
+	[c] y=0 -> true;
+	[c] y=1 -> true;
+	[c] y=1 -> (y'=0);
+endmodule
