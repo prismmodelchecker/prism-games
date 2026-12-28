@@ -1,0 +1,48 @@
+package io;
+
+import java.io.File;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import prism.Prism;
+import prism.PrismException;
+
+/**
+ * Export (to UMB) of games, including their transition rewards, built by the symbolic engines.
+ */
+public class ExportSymbolicGamesTest
+{
+	// Transitions from state 2 are not assigned to a player, so belong to player 1
+	private static final String MODEL = "smg\n"
+			+ "player p1 [a], [b] endplayer\n"
+			+ "player p2 m, [c], [d] endplayer\n"
+			+ "module m s : [0..3] init 0;\n"
+			+ "[a] s=0 -> 0.5:(s'=1) + 0.5:(s'=2); [b] s=0 -> 0.25:(s'=1) + 0.75:(s'=3);\n"
+			+ "[c] s=1 -> 0.5:(s'=2) + 0.5:(s'=3); [d] s=1 -> (s'=3); [] s>1 -> (s'=3); endmodule\n";
+
+	@TempDir
+	File dir;
+
+	private void checkExport(String rewards, Object... propertiesAndResults) throws PrismException
+	{
+		File umb = new File(dir, "model.umb");
+		Prism prism = ImportTestUtils.createPrism("mtbdd");
+		try {
+			prism.loadPRISMModel(prism.parseModelString(MODEL + "rewards \"r\" " + rewards + " endrewards\n"));
+			prism.exportBuiltModel(umb, new ModelExportOptions(ModelExportFormat.UMB));
+		} finally {
+			prism.closeDown();
+		}
+		ImportTestUtils.check("explicit", new UMBImporter(umb), propertiesAndResults);
+	}
+
+	@Test
+	public void testTransitionRewards() throws PrismException
+	{
+		// State 1 has value 2 or 3 ([c],[d]) and state 2 has value 1
+		checkExport("[a] true : 4; [c] true : 1.5; [d] true : 3; [] s=2 : 1;",
+				"<<1>>R{\"r\"}max=? [ F s=3 ]", 4 + 0.5 * 2 + 0.5 * 1,
+				"<<1>>R{\"r\"}min=? [ F s=3 ]", 0.25 * 3);
+	}
+}

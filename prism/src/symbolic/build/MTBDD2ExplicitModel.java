@@ -178,6 +178,7 @@ public class MTBDD2ExplicitModel extends PrismComponent
 					convertMarkovChainTransitionRewards((ProbModel) modelSymb, (DTMC<Double>) modelExpl, transRewards, rewards);
 					break;
 				case MDP:
+				case SMG:
 					convertMDPTransitionRewards((NondetModel) modelSymb, (MDP<Double>) modelExpl, transRewards, rewards);
 					break;
 				default:
@@ -270,7 +271,7 @@ public class MTBDD2ExplicitModel extends PrismComponent
 		int numPlayers = smgSymb.getNumPlayers();
 		for (int p = 0; p < numPlayers; p++) {
 			// Find states for which player p has control
-			JDDNode pDD = JDD.And(smgSymb.getDdPlayerCube(p), smgSymb.getTrans().copy());
+			JDDNode pDD = JDD.And(smgSymb.getDdPlayerCube(p).copy(), smgSymb.getTrans01().copy());
 			pDD = JDD.ThereExists(pDD, smgSymb.getAllDDColVars());
 			pDD = JDD.ThereExists(pDD, smgSymb.getAllDDNondetVars());
 			// Extract the states and set to player p
@@ -278,6 +279,7 @@ public class MTBDD2ExplicitModel extends PrismComponent
 			traverseStatesBDD(pDD, smgSymb.getAllDDRowVars(), smgSymb.getODD(), s -> {
 				smgExpl.setPlayer(s, finalP);
 			});
+			JDD.Deref(pDD);
 		}
 	}
 
