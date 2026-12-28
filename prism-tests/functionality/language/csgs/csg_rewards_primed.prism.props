@@ -51,5 +51,34 @@
 // RESULT: 0.6
 <<p1,p2>> R{"neg_exp"}max=? [ C<=1 ];
 
+// Different values for min and max, and for each player
+// RESULT: 0
+<<p1>> R{"diff"}max=? [ C<=3 ];
+
+// RESULT: 0
+<<p1>> R{"diff_exp"}max=? [ C<=3 ];
+
+// RESULT: 1.736
+<<p1>> R{"diff"}min=? [ C<=3 ];
+
+// RESULT: 1.736
+<<p1>> R{"diff_exp"}min=? [ C<=3 ];
+
+// RESULT: 1.736
+<<p2>> R{"diff"}max=? [ C<=3 ];
+
+// RESULT: 1.736
+<<p2>> R{"diff_exp"}max=? [ C<=3 ];
+
+// RESULT: 0
+<<p2>> R{"diff"}min=? [ C<=3 ];
+
+// RESULT: 0
+<<p2>> R{"diff_exp"}min=? [ C<=3 ];
+
 // RESULT: Error:F0
 <<p1>> R{"r"}max=? [ F0 s=2 ];
+
+// Not supported for any rewards
+// RESULT: Error:F0
+<<p1>> R{"r_exp"}max=? [ F0 s=2 ];

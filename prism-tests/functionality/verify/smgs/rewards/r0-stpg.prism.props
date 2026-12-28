@@ -1,0 +1,25 @@
+// Infinity if the target is not reached with probability 1
+// RESULT: Infinity
+R{"r"}maxmin=? [ F s=3 ];
+
+// RESULT: 3.5
+R{"r"}minmin=? [ F s=3 ];
+
+// Rewards count even if the target is not reached
+// [b]: 6 + 0.5*min(8,3)
+// RESULT: 7.5
+R{"r"}maxmin=? [ Fc s=3 ];
+
+// [a]: 2 + 0.5*max(8,3)
+// RESULT: 6
+R{"r"}minmax=? [ Fc s=3 ];
+
+// Rewards only count if the target is reached
+// State 1, reached with reward x: [c] gives 0.5*(x+8), [d] gives x+3
+// [a]: 0.5*min(5,5) + 0.5*2, [b]: 0.5*min(7,9)
+// RESULT: 3.5
+R{"r"}maxmin=? [ F0 s=3 ];
+
+// [a]: 0.5*max(5,5) + 0.5*2, [b]: 0.5*max(7,9)
+// RESULT: 4.5
+R{"r"}maxmax=? [ F0 s=3 ];

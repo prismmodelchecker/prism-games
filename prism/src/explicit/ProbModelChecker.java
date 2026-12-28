@@ -1740,7 +1740,17 @@ public class ProbModelChecker extends NonProbModelChecker
 			res = ((POMDPModelChecker) this).computeReachRewards((POMDP<Double>) model, (MDPRewards<Double>) modelRewards, target, minMax.isMin(), statesOfInterest);
 			break;
 		case STPG:
-			res = ((STPGModelChecker) this).computeReachRewards((STPG<Double>) model, (STPGRewards<Double>) modelRewards, target, minMax.isMin1(), minMax.isMin2(), null, null, STPGModelChecker.R_INFINITY, disc);
+			switch (expr.getOperator()) {
+			case ExpressionTemporal.P_F:
+				res = ((STPGModelChecker) this).computeReachRewards((STPG<Double>) model, (STPGRewards<Double>) modelRewards, target, minMax.isMin1(), minMax.isMin2(), null, null, STPGModelChecker.R_INFINITY, disc);
+				break;
+			case ExpressionTemporal.R_Fc:
+				res = ((STPGModelChecker) this).computeReachRewards((STPG<Double>) model, (STPGRewards<Double>) modelRewards, target, minMax.isMin1(), minMax.isMin2(), null, null, STPGModelChecker.R_CUMULATIVE, disc);
+				break;
+			case ExpressionTemporal.R_F0:
+				res = ((STPGModelChecker) this).computeReachRewards((STPG<Double>) model, (STPGRewards<Double>) modelRewards, target, minMax.isMin1(), minMax.isMin2(), null, null, STPGModelChecker.R_ZERO, disc);
+				break;
+			}
 			break;
 		case SMG:
 			switch (expr.getOperator()) {
@@ -1762,6 +1772,9 @@ public class ProbModelChecker extends NonProbModelChecker
 				break;
 			case ExpressionTemporal.R_Fc:
 				res = ((CSGModelChecker) this).computeReachRewards((CSG<Double>) model, (CSGRewards<Double>) modelRewards, target, CSGModelChecker.R_CUMULATIVE, minMax.isMin1(), minMax.isMin2(), minMax.getCoalition());
+				break;
+			case ExpressionTemporal.R_F0:
+				res = ((CSGModelChecker) this).computeReachRewards((CSG<Double>) model, (CSGRewards<Double>) modelRewards, target, CSGModelChecker.R_ZERO, minMax.isMin1(), minMax.isMin2(), minMax.getCoalition());
 				break;
 			}
 			break;

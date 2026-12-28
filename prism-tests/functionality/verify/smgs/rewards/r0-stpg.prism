@@ -1,0 +1,26 @@
+// The different R[F] operators for an STPG: the target (s=3) may not be reached
+
+stpg
+
+player p1 [a], [b], m endplayer
+player p2 [c], [d] endplayer
+
+module m
+
+	s:[0..4] init 0;
+
+	[a] s=0 -> 0.5:(s'=1) + 0.5:(s'=2);
+	[b] s=0 -> 0.5:(s'=1) + 0.5:(s'=4);
+	[c] s=1 -> 0.5:(s'=3) + 0.5:(s'=4);
+	[d] s=1 -> (s'=3);
+	[] s=2 -> (s'=3);
+	[] s>2 -> true;
+
+endmodule
+
+rewards "r"
+	[a] true : 2;
+	[b] true : 6;
+	[c] true : 8;
+	[d] true : 3;
+endrewards

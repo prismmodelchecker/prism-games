@@ -63,3 +63,13 @@ rewards "neg_exp"
 	[a0,b0] s<2 : -2;
 	[a1,b1] s<2 : 0.6;
 endrewards
+
+// Different values for min and max, and for each player
+rewards "diff"
+	[a0] s'=3 : 1;
+	[b1] s'<2 : 3;
+endrewards
+rewards "diff_exp"
+	[a0,b1] s<2 : 0.8*1 + 0.2*3;
+	[a1,b1] s<2 : 0.6*3;
+endrewards
