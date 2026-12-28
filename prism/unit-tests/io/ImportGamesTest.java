@@ -2,6 +2,7 @@ package io;
 
 import static io.ImportTestUtils.importerForText;
 import static io.ImportTestUtils.importerForTextFiles;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -10,6 +11,7 @@ import java.nio.file.Files;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import explicit.SMG;
 import prism.ModelType;
 import prism.Prism;
 import prism.PrismException;
@@ -32,7 +34,12 @@ public class ImportGamesTest
 
 	private void check(String tra) throws PrismException
 	{
-		ImportTestUtils.check("explicit", importerForTextFiles(dir, "tra", tra), "<<1>>Pmax=? [ F x=1 ]", 0.5);
+		check(importerForTextFiles(dir, "tra", tra));
+	}
+
+	private void check(ExplicitModelImporter importer) throws PrismException
+	{
+		ImportTestUtils.check("explicit", importer, "<<1>>Pmax=? [ F x=1 ]", 0.5);
 	}
 
 	@Test
@@ -164,6 +171,32 @@ public class ImportGamesTest
 				// (States and labels are also exported, after the transitions)
 				String out = Files.readString(file.toPath()).replace(System.lineSeparator(), "\n");
 				assertTrue(out.startsWith(tra), out);
+			} finally {
+				prism.closeDown(false);
+			}
+		}
+	}
+
+	@Test
+	public void testDeadlockOwner() throws Exception
+	{
+		// State 2 is a deadlock, with no owner specified, so is owned by the first player. The model can be exported and imported again.
+		String tra = "# Transitions (SMG)\n3:2 2 3\n0:0 0 1 0.5 a\n0:0 0 2 0.5 a\n1:1 0 1 1 b\n";
+		for (ModelExportFormat format : new ModelExportFormat[] { ModelExportFormat.EXPLICIT, ModelExportFormat.UMB }) {
+			Prism prism = ImportTestUtils.createPrism("explicit");
+			try {
+				prism.loadModelFromExplicitFiles(importerForTextFiles(dir, "tra", tra));
+				prism.buildModel();
+				assertEquals(0, ((SMG) prism.getBuiltModelExplicit()).getPlayer(2));
+				File file = new File(dir, "out." + format);
+				prism.exportBuiltModel(file, new ModelExportOptions(format));
+				if (format == ModelExportFormat.UMB) {
+					check(new UMBImporter(file));
+				} else {
+					PrismExplicitImporter importer = new PrismExplicitImporter((ModelType) null);
+					importer.addCombinedFile(file);
+					check(importer);
+				}
 			} finally {
 				prism.closeDown(false);
 			}

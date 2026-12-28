@@ -1326,7 +1326,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 	public void extractStateOwners(IOUtils.StateValueConsumer<Integer> storeStateOwner) throws PrismException
 	{
 		// Traverse transitions file, just looking at source states
-		// (any states without transitions, i.e., deadlocks, have no owner specified)
+		// (any states without transitions, i.e., deadlocks, have no owner specified; see below)
 		int[] owners = new int[modelStats.numStates];
 		Arrays.fill(owners, -1);
 		int lineNum = 0;
@@ -1354,6 +1354,12 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 					storeStateOwner.accept(s, p);
 				} else if (owners[s] != p) {
 					throw new PrismException("state " + s + " has two different owners, " + owners[s] + " and " + p);
+				}
+			}
+			// States with no owner specified are assumed to be owned by the first player
+			for (int s = 0; s < modelStats.numStates; s++) {
+				if (owners[s] == -1) {
+					storeStateOwner.accept(s, 0);
 				}
 			}
 		} catch (IOException e) {
