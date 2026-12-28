@@ -50,6 +50,7 @@ import io.ModelExportOptions;
 import io.ModelExportFormat;
 import io.ModelExportTask;
 import io.PrismExplicitImporter;
+import param.FunctionFactory;
 import parser.Values;
 import parser.ast.Expression;
 import parser.ast.ExpressionReward;
@@ -2041,7 +2042,7 @@ public class PrismCL implements PrismModelListener
 		exportStratTasks.add(new Pair<>(exportStratFilename, exportStratOptions));
 		prism.setGenStrat(true);
 		prism.setGenStratPlayers(null);
-		ModelExportOptions inducedModelOptions = null;
+		ModelExportOptions inducedModelOptions = new ModelExportOptions();
 		// Default strategy export type is based on filename extension
 		if (ext.equals("tra") || ext.equals("pexp") || ext.equals("umb") || ext.equals("umbt")) {
 			exportStratOptions.setType(StrategyExportOptions.StrategyExportType.INDUCED_MODEL);
@@ -2056,10 +2057,8 @@ public class PrismCL implements PrismModelListener
 		// Process options
 		pendingExportOptions = new ModelExportOptions();
 		parse.run();
-		if (inducedModelOptions != null) {
-			inducedModelOptions.apply(pendingExportOptions);
-			exportStratOptions.setInducedModelExportOptions(inducedModelOptions);
-		}
+		inducedModelOptions.apply(pendingExportOptions);
+		exportStratOptions.setInducedModelExportOptions(inducedModelOptions);
 	}
 
 	// print command line arguments
@@ -2172,6 +2171,7 @@ public class PrismCL implements PrismModelListener
 						throw new PrismException("Invalid range \"" + paramDefSplit[1] + "\" for parameter " + paramNames[pdNr]);
 					paramLowerBounds[pdNr] = upperLower[0].trim();
 					paramUpperBounds[pdNr] = upperLower[1].trim();
+					FunctionFactory.checkBounds(paramNames[pdNr], paramLowerBounds[pdNr], paramUpperBounds[pdNr]);
 				}
 			}
 		}
@@ -2503,6 +2503,10 @@ public class PrismCL implements PrismModelListener
 	 */
 	private void error(String s, boolean dontExit)
 	{
+		// Without the native library, there is no point in carrying on
+		if (NativeLibrary.loadFailed()) {
+			errorAndExit(s);
+		}
 		// If (and only if) we are in "test" (and not "testall") mode, treat any error as fatal
 		if (test && testExitsOnFail && !dontExit) {
 			errorAndExit(s);
