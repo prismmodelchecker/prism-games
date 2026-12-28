@@ -1,4 +1,5 @@
 # Transitions (CSG)
+# Players: p1, p2
 33:2 85 137
 0 0 0 1 [w1,w2]
 1 0 3 0.8 [w1,t2]

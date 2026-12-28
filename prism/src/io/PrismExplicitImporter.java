@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
@@ -116,6 +117,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 		int numTransitions = 0;
 		int numObservations = 0;
 		int numPlayers = 0; // (0 if not specified, i.e., not a game)
+		TreeMap<Integer, String> playersHeaders = new TreeMap<>(); // Lists of player names in the header, by line number
 	}
 	private ModelStats modelStats;
 
@@ -144,6 +146,8 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 
 	// Regex for comments
 	protected static final Pattern COMMENT_PATTERN = Pattern.compile("#.*");
+	/** Start of the (optional) transitions file header line giving the names of players, e.g. "# Players: p1, p2" */
+	public static final String PLAYERS_HEADER = "# Players:";
 	// Regex for reward name
 	protected static final Pattern REWARD_NAME_PATTERN = Pattern.compile("# Reward structure (\"([_a-zA-Z0-9]*)\")$");
 
@@ -770,7 +774,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 			if (modelStats.numPlayers == 0) {
 				throw new PrismException("The number of players for the " + modelType + " is missing (or 0) in the first line of transitions file \"" + transFile + "\"");
 			}
-			basicModelInfo.getPlayerNameList().addAll(Collections.nCopies(modelStats.numPlayers, ""));
+			basicModelInfo.getPlayerNameList().addAll(extractPlayerNames());
 		}
 
 		// Extract variable info from states, if available
@@ -931,6 +935,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 	 */
 	private void extractModelStatsFromTransFile(FileSection transFile) throws PrismException
 	{
+		int lineNum = 1;
 		try (BufferedReader in = transFile.openBuffered()) {
 			modelStats = new ModelStats();
 			BasicReader reader = BasicReader.wrap(in).normalizeLineEndings();
@@ -954,10 +959,15 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 						throw new PrismException("Unrecognised model type \"" + typeName + "\" in transitions file header");
 					}
 				}
+				if (headerLine.startsWith(PLAYERS_HEADER)) {
+					// Parsed later, once it is known that the model is a game
+					modelStats.playersHeaders.put(lineNum, headerLine.substring(PLAYERS_HEADER.length()));
+				}
 				if (!csv.hasNextRecord()) {
 					throw new PrismException("empty transitions file");
 				}
 				record = csv.nextRecord();
+				lineNum++;
 			}
 			checkLineSize(record, 2, 4);
 			// For games, the number of states is followed by the number of players
@@ -985,6 +995,7 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 			}
 			// Also peek at the next line to see if initial states info is provided
 			if (csv.hasNextRecord()) {
+				lineNum++;
 				record = csv.nextRecord();
 				if (record.length >= 1 && record[0].equals("-")) {
 					transFileStoresInitialStates = true;
@@ -995,7 +1006,6 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 			throw new PrismException("File I/O error reading from \"" + transFile + "\"");
 		} catch (PrismException | NumberFormatException | CsvFormatException e) {
 			modelStats = null;
-			int lineNum = 1;
 			String expl = (e.getMessage() == null || e.getMessage().isEmpty()) ? "" : (" (" + e.getMessage() + ")");
 			throw new PrismException("Error detected" + expl + " at line " + transFile.toAbsoluteLine(lineNum) + " of transitions file \"" + transFile + "\"");
 		}
@@ -2757,6 +2767,44 @@ public class PrismExplicitImporter extends ExplicitModelImporter
 			lineNum++;
 		} while (line != null && COMMENT_PATTERN.matcher(line).matches());
 		return lineNum;
+	}
+
+	/**
+	 * Get the names of the players of a game from the transitions file header (see {@link #PLAYERS_HEADER}),
+	 * e.g. "# Players: p1, p2". A player without a name is given as its number (starting from 1),
+	 * for which "" is returned. If there is no such header line, no players have names.
+	 */
+	private List<String> extractPlayerNames() throws PrismException
+	{
+		if (modelStats.playersHeaders.isEmpty()) {
+			return Collections.nCopies(modelStats.numPlayers, "");
+		}
+		int lineNum = modelStats.playersHeaders.firstKey();
+		try {
+			List<String> names = new ArrayList<>();
+			for (String item : modelStats.playersHeaders.get(lineNum).split(",", -1)) {
+				String name = item.trim();
+				if (name.equals(Integer.toString(names.size() + 1))) {
+					names.add("");
+				} else if (!Prism.isValidIdentifier(name)) {
+					throw new PrismException("invalid player name \"" + name + "\"");
+				} else if (names.contains(name)) {
+					throw new PrismException("duplicate player name \"" + name + "\"");
+				} else {
+					names.add(name);
+				}
+			}
+			if (names.size() != modelStats.numPlayers) {
+				throw new PrismException("number of player names is " + names.size() + ", not " + modelStats.numPlayers);
+			}
+			if (modelStats.playersHeaders.size() > 1) {
+				lineNum = modelStats.playersHeaders.higherKey(lineNum);
+				throw new PrismException("multiple lists of players");
+			}
+			return names;
+		} catch (PrismException e) {
+			throw new PrismException("Error detected (" + e.getMessage() + ") at line " + transFile.toAbsoluteLine(lineNum) + " of transitions file \"" + transFile + "\"");
+		}
 	}
 
 	/**

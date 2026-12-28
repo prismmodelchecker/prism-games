@@ -1,4 +1,5 @@
 # Transitions (SMG)
+# Players: p1, p2
 5:2 9 11
 0:0 0 0 1
 0:0 1 1 0.15 send1

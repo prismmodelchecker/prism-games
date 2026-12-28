@@ -41,9 +41,11 @@ import prism.Evaluator;
 import prism.ModelInfo;
 import prism.ModelType;
 import prism.PlayerInfoOwner;
+import prism.Prism;
 import prism.PrismException;
 import prism.PrismLog;
 
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 
@@ -98,6 +100,26 @@ public class PrismExplicitExporter<Value> extends ModelExporter<Value>
 	}
 
 	/**
+	 * For a game whose players have names, get the transitions file header line that gives these,
+	 * e.g. "# Players: p1, p2" (see {@link PrismExplicitImporter#PLAYERS_HEADER}); otherwise null.
+	 * Any player without a (valid) name is shown as its number, starting from 1.
+	 */
+	private static String getPlayersHeader(Model<?> model)
+	{
+		if (!(model instanceof PlayerInfoOwner)) {
+			return null;
+		}
+		boolean anyNames = false;
+		List<String> players = new ArrayList<>();
+		for (String name : ((PlayerInfoOwner) model).getPlayerNames()) {
+			boolean valid = Prism.isValidIdentifier(name);
+			anyNames |= valid;
+			players.add(valid ? name : Integer.toString(players.size() + 1));
+		}
+		return anyNames ? PrismExplicitImporter.PLAYERS_HEADER + " " + String.join(", ", players) : null;
+	}
+
+	/**
 	 * Export a model in PRISM's .tra format.
 	 * @param model Model to export
 	 * @param out PrismLog to export to
@@ -113,6 +135,10 @@ public class PrismExplicitExporter<Value> extends ModelExporter<Value>
 		// Print header
 		if (modelExportOptions.getPrintHeaders()) {
 			out.println("# Transitions (" + modelType + ")");
+			String playersHeader = getPlayersHeader(model);
+			if (playersHeader != null) {
+				out.println(playersHeader);
+			}
 		}
 		int numStates = model.getNumStates();
 		out.print(numStates);
