@@ -254,15 +254,13 @@ public class ConstructRewards extends PrismComponent
 
 	/**
 	 * Construct the rewards for a CSG from a reward generator.
+	 * Any state-action-state rewards are always converted to expected values, and added to the rewards for choices.
 	 * @param csg The CSG
 	 * @param rewardGen The RewardGenerator defining the rewards
 	 * @param r The index of the reward structure to build
 	 */
 	public <Value> CSGRewards<Value> buildCSGRewardStructure(CSG<Value> csg, RewardGenerator<Value> rewardGen, int r) throws PrismException
 	{
-		if (rewardGen.rewardStructHasTransitionSuccRewards(r)) {
-			throw new PrismNotSupportedException("State-action-state rewards not supported for " + csg.getModelType() + "s");
-		}
 		int numStates = csg.getNumStates();
 		List<State> statesList = csg.getStatesList();
 		CSGRewardsSimple<Value> rewSimple = null;
@@ -275,15 +273,27 @@ public class ConstructRewards extends PrismComponent
 				Value rew = getAndCheckStateReward(s, rewardGen, r, statesList);
 				rewSimple.addToStateReward(s, rew);
 			}
-			if (rewardGen.rewardStructHasTransitionRewards(r)) {
+			boolean hasTrans = rewardGen.rewardStructHasTransitionRewards(r);
+			boolean hasSucc = rewardGen.rewardStructHasTransitionSuccRewards(r);
+			if (hasTrans || hasSucc) {
 				// Don't add rewards to transitions added to "fix" deadlock states
 				if (csg.isDeadlockState(s)) {
 					continue;
 				}
 				int numChoices = csg.getNumChoices(s);
 				for (int k = 0; k < numChoices; k++) {
-					Value rew = getAndCheckChoiceReward(s, k, csg.getIndexes(s, k), rewardGen, r, statesList);
-					rewSimple.addToTransitionReward(s, k, rew);
+					if (hasTrans) {
+						Value rew = getAndCheckChoiceReward(s, k, csg.getIndexes(s, k), rewardGen, r, statesList);
+						rewSimple.addToTransitionReward(s, k, rew);
+					}
+					if (hasSucc) {
+						Iterator<Map.Entry<Integer, Value>> iter = csg.getTransitionsIterator(s, k);
+						while (iter.hasNext()) {
+							Map.Entry<Integer, Value> e = iter.next();
+							Value rew = getAndCheckStateActionStateReward(s, csg.getIndexes(s, k), e.getKey(), rewardGen, r, statesList);
+							rewSimple.addToTransitionReward(s, k, csg.getEvaluator().multiply(e.getValue(), rew));
+						}
+					}
 				}
 			}
 		}

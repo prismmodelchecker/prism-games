@@ -1,0 +1,55 @@
+// Results checked against rewards given as expected values ("r_exp", "neg_exp")
+
+// RESULT: 4.595507
+<<p1>> R{"r"}max=? [ F s>=2 ];
+
+// RESULT: 4.595507
+<<p1>> R{"r_exp"}max=? [ F s>=2 ];
+
+// RESULT: 4.595507
+<<p1>> R{"r"}min=? [ F s>=2 ];
+
+// RESULT: 4.595507
+<<p1>> R{"r_exp"}min=? [ F s>=2 ];
+
+// RESULT: 4.595507
+<<p2>> R{"r"}max=? [ Fc s=2 ];
+
+// RESULT: 4.595507
+<<p2>> R{"r_exp"}max=? [ Fc s=2 ];
+
+// RESULT: 4.556803
+<<p1>> R{"r"}max=? [ C<=4 ];
+
+// RESULT: 4.556803
+<<p1>> R{"r_exp"}max=? [ C<=4 ];
+
+// RESULT: 1
+<<p1>> R{"enter"}max=? [ F s>=2 ];
+
+// RESULT: 8
+<<p1:p2>>max=? ( R{"r"}[ F s>=2 ] + R{"r2"}[ F s>=2 ] );
+
+// RESULT: 8
+<<p1:p2>>max=? ( R{"r_exp"}[ F s>=2 ] + R{"r2"}[ F s>=2 ] );
+
+// RESULT: 7.136
+<<p1:p2>>max=? ( R{"r"}[ C<=3 ] + R{"r2"}[ C<=3 ] );
+
+// RESULT: 7.136
+<<p1:p2>>max=? ( R{"r_exp"}[ C<=3 ] + R{"r2"}[ C<=3 ] );
+
+// RESULT: -2
+<<p1,p2>> R{"neg"}min=? [ C<=1 ];
+
+// RESULT: -2
+<<p1,p2>> R{"neg_exp"}min=? [ C<=1 ];
+
+// RESULT: 0.6
+<<p1,p2>> R{"neg"}max=? [ C<=1 ];
+
+// RESULT: 0.6
+<<p1,p2>> R{"neg_exp"}max=? [ C<=1 ];
+
+// RESULT: Error:F0
+<<p1>> R{"r"}max=? [ F0 s=2 ];

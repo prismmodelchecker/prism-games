@@ -1,7 +1,7 @@
 package simulator;
 
 import java.util.ArrayList;
-import java.util.BitSet;
+import java.util.Arrays;
 import java.util.List;
 
 import common.Interval;
@@ -22,6 +22,7 @@ import parser.ast.ExpressionLiteral;
 import parser.ast.LabelList;
 import parser.ast.ModulesFile;
 import parser.ast.RewardStruct;
+import parser.ast.RewardStructItem;
 import parser.type.Type;
 import parser.type.TypeClock;
 import parser.visitor.ASTTraverseModify;
@@ -970,25 +971,10 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 			}
 		}
 		else {
-			BitSet active = new BitSet();
-			BitSet indexes = new BitSet();
-			BitSet tmp;
-			int[] actions = (int[]) action;
-			for (int i = 0; i < actions.length; i++) {
-				if (actions[i] != -1)
-					active.set(actions[i]);
-			}
 			for (int i = 0; i < n; i++) {
 				if (rewStr.getRewardStructItem(i).isTransitionReward() && !succRewardItems[r][i]) {
 					Expression guard = rewStr.getStates(i);
-					indexes.clear();
-					for (int j : rewStr.getRewardStructItem(i).getSynchIndices()) {
-						if (j != 0)
-							indexes.set(j);
-					}
-					tmp = (BitSet) indexes.clone();
-					tmp.andNot(active);
-					if (indexes.isEmpty() || (!indexes.isEmpty() && tmp.isEmpty())) {
+					if (matchesJointAction(rewStr.getRewardStructItem(i), (int[]) action)) {
 						boolean guardSat = guard.evaluateBoolean(ec.setState(state));
 						if (guardSat) {
 							Value rew = eval.evaluate(rewStr.getReward(i), modulesFile.getConstantValues(), state);
@@ -1014,9 +1000,6 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 	@Override
 	public Value getStateActionStateReward(int r, State state, Object action, State nextState, boolean allowNegative) throws PrismException
 	{
-		if (modelType == ModelType.CSG) {
-			throw new PrismNotSupportedException("State-action-state rewards not supported for " + modelType + "s");
-		}
 		RewardStruct rewStr = modulesFile.getRewardStruct(r);
 		int n = rewStr.getNumItems();
 		Value d = eval.zero();
@@ -1025,7 +1008,13 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 			if (succRewardItems[r][i]) {
 				Expression guard = rewStr.getStates(i);
 				String cmdAction = rewStr.getSynch(i);
-				if (action == null ? (cmdAction.isEmpty()) : action.equals(cmdAction)) {
+				boolean actionMatches;
+				if (modelType == ModelType.CSG) {
+					actionMatches = matchesJointAction(rewStr.getRewardStructItem(i), (int[]) action);
+				} else {
+					actionMatches = action == null ? (cmdAction.isEmpty()) : action.equals(cmdAction);
+				}
+				if (actionMatches) {
 					boolean guardSat = guard.evaluateBoolean(ecNext.setStates(state, nextState));
 					if (guardSat) {
 						Value rew = eval.evaluate(rewStr.getReward(i), modulesFile.getConstantValues(), state, nextState);
@@ -1037,7 +1026,8 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 							if (!eval.isFinite(rew)) {
 								throw new PrismLangException("Reward structure is not finite for transition " + state + "->" + nextState, rewStr.getReward(i));
 							}
-							if (!allowNegative && !eval.geq(rew, eval.zero())) {
+							// For now, disable negative reward check for CSGs
+							if (modelType != ModelType.CSG && !allowNegative && !eval.geq(rew, eval.zero())) {
 								throw new PrismLangException("Reward structure is negative (" + rew + ") for transition " + state + "->" + nextState, originalModulesFile.getRewardStruct(r).getReward(i));
 							}
 						}
@@ -1050,6 +1040,23 @@ public class ModulesFileModelGenerator<Value> implements ModelGenerator<Value>, 
 	}
 
 	// Local utility methods
+	
+	/**
+	 * Check whether a transition reward item for a CSG matches a joint action, i.e., whether the latter includes
+	 * all the actions of the reward item (this is always true for an item with no actions).
+	 * @param item The reward item
+	 * @param jointAction The (1-indexed) actions in the joint action (-1 denotes none)
+	 */
+	private static boolean matchesJointAction(RewardStructItem item, int[] jointAction)
+	{
+		for (int index : item.getSynchIndices()) {
+			// 0 denotes the unlabelled case
+			if (index != 0 && Arrays.stream(jointAction).noneMatch(a -> a == index)) {
+				return false;
+			}
+		}
+		return true;
+	}
 	
 	/**
 	 * Returns the current list of available transitions, generating it first if this has not yet been done.
