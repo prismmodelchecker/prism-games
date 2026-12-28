@@ -254,7 +254,8 @@ public class ConstructRewards extends PrismComponent
 
 	/**
 	 * Construct the rewards for a CSG from a reward generator.
-	 * Any state-action-state rewards are always converted to expected values, and added to the rewards for choices.
+	 * For expected rewards, any state-action-state rewards are added to the rewards for choices;
+	 * otherwise, they are stored for each successor (as transition successor rewards).
 	 * @param csg The CSG
 	 * @param rewardGen The RewardGenerator defining the rewards
 	 * @param r The index of the reward structure to build
@@ -288,10 +289,14 @@ public class ConstructRewards extends PrismComponent
 					}
 					if (hasSucc) {
 						Iterator<Map.Entry<Integer, Value>> iter = csg.getTransitionsIterator(s, k);
-						while (iter.hasNext()) {
+						for (int j = 0; iter.hasNext(); j++) {
 							Map.Entry<Integer, Value> e = iter.next();
-							Value rew = getAndCheckStateActionStateReward(s, csg.getIndexes(s, k), e.getKey(), rewardGen, r, statesList);
-							rewSimple.addToTransitionReward(s, k, csg.getEvaluator().multiply(e.getValue(), rew));
+							Value rew = getAndCheckTransitionSuccReward(s, k, j, csg.getIndexes(s, k), e.getKey(), rewardGen, r, statesList);
+							if (expectedRewards) {
+								rewSimple.addToTransitionReward(s, k, csg.getEvaluator().multiply(e.getValue(), rew));
+							} else {
+								rewSimple.setTransitionSuccReward(s, k, j, rew);
+							}
 						}
 					}
 				}
@@ -412,6 +417,40 @@ public class ConstructRewards extends PrismComponent
 			throw new PrismException("Unknown reward lookup mechanism for reward generator");
 		}
 		checkTransitionReward(rew, eval, stateIndex, null);
+		return rew;
+	}
+
+	/**
+	 * Get a state-action-state reward for a specific transition and reward structure from a RewardGenerator,
+	 * looking it up by the indices of the choice and successor if that is supported, and by action and state if not.
+	 * Also check that the reward is legal. Throw an exception if not.
+	 * @param s The index of the state
+	 * @param k The index of the choice
+	 * @param j The index of the successor within the choice
+	 * @param action The action of the choice
+	 * @param s2 The index of the successor state
+	 * @param rewardGen The RewardGenerator defining the rewards
+	 * @param r The index of the reward structure to build
+	 * @param statesList List of states (maybe needed for state look up)
+	 */
+	private <Value> Value getAndCheckTransitionSuccReward(int s, int k, int j, Object action, int s2, RewardGenerator<Value> rewardGen, int r, List<State> statesList) throws PrismException
+	{
+		if (!rewardGen.isTransitionRewardLookupSupported(r, TransitionRewardLookup.BY_INDEX)) {
+			return getAndCheckStateActionStateReward(s, action, s2, rewardGen, r, statesList);
+		}
+		Value rew;
+		Object stateIndex;
+		if (rewardGen.isRewardLookupSupported(r, RewardLookup.BY_STATE_INDEX)) {
+			stateIndex = s;
+			rew = rewardGen.getTransitionSuccReward(r, s, k, j, allowNegative);
+		} else if (rewardGen.isRewardLookupSupported(r, RewardLookup.BY_STATE)) {
+			State state = statesList.get(s);
+			stateIndex = state;
+			rew = rewardGen.getTransitionSuccReward(r, state, k, j, allowNegative);
+		} else {
+			throw new PrismException("Unknown reward lookup mechanism for reward generator");
+		}
+		checkTransitionReward(rew, rewardGen.getRewardEvaluator(), stateIndex, null);
 		return rew;
 	}
 

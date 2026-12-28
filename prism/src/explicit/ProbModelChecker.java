@@ -835,7 +835,7 @@ public class ProbModelChecker extends NonProbModelChecker
 			else if (expr1 instanceof ExpressionMultiNashReward) {
 				r = ExpressionReward.getRewardStructIndexByIndexObject(((ExpressionMultiNashReward) expr1).getRewardStructIndex(), rewardGen, constantValues);
 				expr1 = ((ExpressionMultiNashReward) (expr1)).getExpression();
-				rewards.add(p, (CSGRewards<Double>) constructRewards(model, r));
+				rewards.add(p, (CSGRewards<Double>) constructExpectedRewards(model, r));
 				rew = true;
 				ExpressionTemporal exprTemp = (ExpressionTemporal) expr1;
 	 			exprs.add(p, exprTemp);
