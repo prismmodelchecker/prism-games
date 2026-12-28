@@ -1,0 +1,55 @@
+// Negative reward items for a CSG, which add up to a non-negative total for each transition.
+// Player 1 controls all actions, so this is like an MDP (see also ../rewards-negative-total.prism)
+
+csg
+
+player p1 M endplayer
+player p2 N endplayer
+
+module M
+
+	x:[0..4] init 0;
+
+	[a] x=0 -> 0.68:(x'=1) + 0.28:(x'=2) + 0.04:(x'=3);
+	[b] x>0 & x<4 -> (x'=0);
+	[c] x=0 -> (x'=4);
+	[e] x=3 -> (x'=4);
+	[d] x=4 -> true;
+
+endmodule
+
+module N
+
+	y:[0..1] init 0;
+
+	[n] true -> true;
+
+endmodule
+
+rewards "zero1"
+	[a] true : -10000;
+	[a] x'>0 : 10000;
+	[c] true : 5;
+	[e] true : 7;
+endrewards
+
+rewards "zero2"
+	[a] true : 10000;
+	[a] x'>0 : -10000;
+	[c] true : 5;
+	[e] true : 7;
+endrewards
+
+rewards "items"
+	x=0 : 3;
+	x=0 : -1;
+	[a] true : -1;
+	[a] true : 2;
+	[c] true : 1;
+endrewards
+
+rewards "succ"
+	[a] true : 3;
+	[a] x'<3 : -2;
+	[c] true : 2;
+endrewards

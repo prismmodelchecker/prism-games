@@ -2413,9 +2413,9 @@ public class NondetModelChecker extends NonProbModelChecker
 	 * Note: {@code trr} is the expected per-choice reward, i.e. any transition successor
 	 * rewards have already been collapsed into it (see NondetModel.getExpectedTransRewards).
 	 * Testing it against zero is therefore still exactly a test for "this choice accumulates
-	 * no reward": rewards here are non-negative (negative ones are rejected for C/F
-	 * properties by checkNegativeRewards), so a zero expected value can only arise from
-	 * all of the choice's successor rewards being zero, never from cancellation.
+	 * no reward": the total reward for each transition is non-negative (negative ones are rejected
+	 * for C/F properties by checkNegativeRewards), so a zero expected value can only arise from
+	 * these all being zero, never from cancellation between transitions.
 	 * <br>[ REFS: <i>result</i>, DEREFS: <i>none</i> ]
 	 */
 	protected JDDNode computeZeroRewardMECStates(JDDNode tr, JDDNode tr01, JDDNode sr, JDDNode trr) throws PrismException

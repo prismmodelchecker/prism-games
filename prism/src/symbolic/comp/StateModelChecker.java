@@ -36,6 +36,7 @@ import java.util.TreeSet;
 import java.util.Vector;
 
 import common.Interval;
+import explicit.rewards.ConstructRewards;
 import io.ModelExportFormat;
 import io.ModelExportOptions;
 import io.ModelExportTask;
@@ -1989,7 +1990,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 	 * Check the transition rewards for the reward structure identified by {@code rs}
 	 * for negative values (see {@link #checkNegativeRewards(Object, JDDNode, boolean)}).
 	 * This is for nondeterministic models (including games).
-	 * The rewards for choices and the transition successor rewards are checked separately,
+	 * If there are transition successor rewards, the total for each transition is checked,
 	 * since negative values can be hidden when these are combined into an expected value.
 	 */
 	protected void checkNegativeTransRewards(Object rs) throws PrismException
@@ -2004,9 +2005,19 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 			transRewards = nondetModel.getTransRewards((String) rs);
 			transSuccRewards = nondetModel.getTransSuccRewards((String) rs);
 		}
-		checkNegativeRewards(rs, transRewards, true);
-		if (transSuccRewards != null) {
-			checkNegativeRewards(rs, transSuccRewards, true);
+		if (transSuccRewards == null) {
+			checkNegativeRewards(rs, transRewards, true);
+			return;
+		}
+		// (the total can only be negative if one of the two parts is)
+		if (JDD.FindMin(transRewards) >= 0 && JDD.FindMin(transSuccRewards) >= 0) {
+			return;
+		}
+		JDDNode total = JDD.Plus(transRewards.copy(), transSuccRewards.copy());
+		try {
+			checkNegativeRewards(rs, total, true);
+		} finally {
+			JDD.Deref(total);
 		}
 	}
 
@@ -2069,10 +2080,15 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 			modelGen.getStateReward(r, state, false);
 		} else {
 			modelGen.exploreState(state);
+			boolean hasSucc = modelGen.rewardStructHasTransitionSuccRewards(r);
 			for (int i = 0; i < modelGen.getNumChoices(); i++) {
-				modelGen.getStateActionReward(r, state, modelGen.getChoiceAction(i), false);
-				for (int j = 0; j < modelGen.getNumTransitions(i); j++) {
-					modelGen.getStateActionStateReward(r, state, modelGen.getChoiceAction(i), modelGen.computeTransitionTarget(i, j), false);
+				Object action = modelGen.getChoiceAction(i);
+				// (if there are state-action-state rewards too, only the total needs to be non-negative)
+				double rewSA = modelGen.getStateActionReward(r, state, action, hasSucc);
+				for (int j = 0; hasSucc && j < modelGen.getNumTransitions(i); j++) {
+					State nextState = modelGen.computeTransitionTarget(i, j);
+					double rewSAS = modelGen.getStateActionStateReward(r, state, action, nextState, true);
+					ConstructRewards.checkTotalTransitionReward(rewSA, rewSAS, modelGen, r, state, action, nextState);
 				}
 			}
 		}

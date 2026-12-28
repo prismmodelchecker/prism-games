@@ -1,0 +1,17 @@
+// RESULT: 5
+<<p1>> R{"zero1"}min=? [ F x=4 ];
+
+// RESULT: 5.1568
+<<p1>> R{"zero1"}max=? [ C<=5 ];
+
+// RESULT: 5
+<<p1>> R{"zero2"}min=? [ F x=4 ];
+
+// RESULT: 5.1568
+<<p1>> R{"zero2"}max=? [ C<=5 ];
+
+// RESULT: 3
+<<p1>> R{"items"}min=? [ F x=4 ];
+
+// RESULT: 1.08+2
+<<p1>> R{"succ"}max=? [ C<=3 ];
