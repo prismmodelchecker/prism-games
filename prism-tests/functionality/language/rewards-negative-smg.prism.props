@@ -1,0 +1,11 @@
+// RESULT: Error:negative
+<<p1>> R{"choice"}max=? [ F s=2 ];
+
+// RESULT: Error:negative
+<<p1>> R{"succ"}max=? [ F s=2 ];
+
+// RESULT: Error:negative
+<<p1>> R{"state"}max=? [ F s=2 ];
+
+// RESULT: Error:negative
+<<p1>> R{"succ"}min=? [ C<=3 ];

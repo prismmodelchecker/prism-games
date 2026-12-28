@@ -847,29 +847,6 @@ public class NondetModelChecker extends NonProbModelChecker
 	}
 
 	/**
-	 * Check the transition rewards for the reward structure identified by {@code rs}
-	 * for negative values (see {@link #checkNegativeRewards(Object, JDDNode, boolean)}).
-	 * The rewards for choices and the transition successor rewards are checked separately,
-	 * since negative values can be hidden when these are combined into an expected value.
-	 */
-	private void checkNegativeTransRewards(Object rs) throws PrismException
-	{
-		JDDNode transRewards, transSuccRewards;
-		if (rs == null || rs instanceof Expression) {
-			int i = rs == null ? 0 : ((Expression) rs).evaluateInt(constantValues) - 1;
-			transRewards = model.getTransRewards(i);
-			transSuccRewards = model.getTransSuccRewards(i);
-		} else {
-			transRewards = model.getTransRewards((String) rs);
-			transSuccRewards = model.getTransSuccRewards((String) rs);
-		}
-		checkNegativeRewards(rs, transRewards, true);
-		if (transSuccRewards != null) {
-			checkNegativeRewards(rs, transSuccRewards, true);
-		}
-	}
-
-	/**
 	 * Extract the information from the operator defining one objective of a multi-objective query,
 	 * store the info in the provided lists and do some checks.
 	 * The symbolic-specific part (retrieving JDD reward structures) is handled here;

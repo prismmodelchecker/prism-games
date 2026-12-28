@@ -1,0 +1,33 @@
+// Negative rewards, which are not allowed for turn-based games
+
+smg
+
+player p1 [a], [b] endplayer
+player p2 [c], [d] endplayer
+
+module m
+
+	s:[0..2] init 0;
+
+	[a] s=0 -> 0.5:(s'=1) + 0.5:(s'=2);
+	[b] s=0 -> (s'=2);
+	[c] s=1 -> (s'=0);
+	[d] s=2 -> true;
+
+endmodule
+
+// Negative for a choice
+rewards "choice"
+	[a] true : -1;
+	[b] true : 5;
+endrewards
+
+// Negative for one successor, but not for the expected value
+rewards "succ"
+	[a] s'=1 : -1;
+	[a] s'=2 : 3;
+endrewards
+
+rewards "state"
+	s=1 : -1;
+endrewards

@@ -1986,6 +1986,31 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 	}
 
 	/**
+	 * Check the transition rewards for the reward structure identified by {@code rs}
+	 * for negative values (see {@link #checkNegativeRewards(Object, JDDNode, boolean)}).
+	 * This is for nondeterministic models (including games).
+	 * The rewards for choices and the transition successor rewards are checked separately,
+	 * since negative values can be hidden when these are combined into an expected value.
+	 */
+	protected void checkNegativeTransRewards(Object rs) throws PrismException
+	{
+		NondetModel nondetModel = (NondetModel) model;
+		JDDNode transRewards, transSuccRewards;
+		if (rs == null || rs instanceof Expression) {
+			int i = rs == null ? 0 : ((Expression) rs).evaluateInt(constantValues) - 1;
+			transRewards = nondetModel.getTransRewards(i);
+			transSuccRewards = nondetModel.getTransSuccRewards(i);
+		} else {
+			transRewards = nondetModel.getTransRewards((String) rs);
+			transSuccRewards = nondetModel.getTransSuccRewards((String) rs);
+		}
+		checkNegativeRewards(rs, transRewards, true);
+		if (transSuccRewards != null) {
+			checkNegativeRewards(rs, transSuccRewards, true);
+		}
+	}
+
+	/**
 	 * For rewards that are negative in some state, throw the same error as the explicit engine
 	 * (naming a state, the value and the reward item), by evaluating the rewards of one such state
 	 * using the PRISM model. This is only done when the model being checked is the one built from
