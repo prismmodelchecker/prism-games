@@ -228,6 +228,25 @@ public class AppliedStrategyExplicitTest
 	}
 
 	@Test
+	public void zeroRewardsWithTransitionSuccRewards() throws Exception
+	{
+		// State-action-state rewards are converted to expected values in the induced model,
+		// which cannot be used for R[F0], including if the induced model is still nondeterministic
+		MDPSimple<Double> mdp = buildMDP();
+		mdp.addRewards("succ", 1, new RewardsSimple<>(4));
+		BasicRewardInfo rewardInfo = new BasicRewardInfo();
+		rewardInfo.addReward("r");
+		rewardInfo.addReward("succ");
+		rewardInfo.setHasTransitionSuccRewards(1, true);
+		for (InducedModelMode mode : Arrays.asList(InducedModelMode.REDUCE, InducedModelMode.RESTRICT)) {
+			AppliedStrategyExplicit<Double> applied = new AppliedStrategyExplicit<>(new MDStrategyArray<>(mdp, new int[] { 0, 0, 0, 0 }), modelInfo(mdp), rewardInfo, AppliedStrategyExplicit.defaultOptions().setMode(mode));
+			assertThrows(PrismNotSupportedException.class, () -> applied.checkPropertySupported(parse("R{\"succ\"}max=? [ F0 s=3 ]"), new Values()));
+			assertDoesNotThrow(() -> applied.checkPropertySupported(parse("R{\"r\"}max=? [ F0 s=3 ]"), new Values()));
+			assertDoesNotThrow(() -> applied.checkPropertySupported(parse("R{\"succ\"}max=? [ F s=3 ]"), new Values()));
+		}
+	}
+
+	@Test
 	public void simulateTransitionSuccRewards() throws PrismException
 	{
 		// State-action-state reward 6 or 2 for choice "a" in state 0: the info for the original MDP

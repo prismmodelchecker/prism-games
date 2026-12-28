@@ -62,6 +62,8 @@ public class AppliedStrategyExplicit<Value> implements AppliedStrategy<Value>, M
 	private InducedStateMap stateMap;
 	/** Model info for the induced model */
 	private ModelInfo inducedModelInfo;
+	/** Reward info for the original model */
+	private RewardInfo origRewardInfo;
 	/** Reward info for the induced model */
 	private RewardInfo inducedRewardInfo;
 	/** Reward generator for the induced model */
@@ -96,6 +98,7 @@ public class AppliedStrategyExplicit<Value> implements AppliedStrategy<Value>, M
 		inducedModel = strat.constructInducedModel(options, map -> stateMap = map);
 		inducedModelInfo = new InducedModelInfo(origModelInfo, inducedModel.getModelType(), inducedModel.getVarList());
 		RewardInfo rewardInfo = origRewardInfo != null ? origRewardInfo : new RewardInfo() {};
+		this.origRewardInfo = rewardInfo;
 		// Rewards are those attached to the induced model (copied from the original one)
 		inducedRewardGen = new Rewards2RewardGenerator<Value>(rewardInfo, inducedModel, inducedModel.getEvaluator())
 		{
@@ -204,21 +207,28 @@ public class AppliedStrategyExplicit<Value> implements AppliedStrategy<Value>, M
 	 * choices are folded into state rewards, which is correct for expected rewards,
 	 * but not for instantaneous ones ({@code R[I=k]}), so these are not supported
 	 * for reward structures with transition rewards.
+	 * <br><br>
+	 * Transition successor rewards of the original model were converted to expected values,
+	 * which cannot be used for {@code R[F0]}, so this is not supported either.
 	 */
 	@Override
 	public void checkPropertySupported(Expression expr, Values constantValues) throws PrismException
 	{
-		if (inducedModel.getModelType().nondeterministic()) {
-			return;
-		}
+		boolean nondet = inducedModel.getModelType().nondeterministic();
 		List<ExpressionReward> instRewards = new ArrayList<>();
+		List<ExpressionReward> zeroRewards = new ArrayList<>();
 		expr.accept(new ASTTraverse()
 		{
 			@Override
 			public void visitPost(ExpressionReward e)
 			{
-				if (e.getExpression() instanceof ExpressionTemporal && ((ExpressionTemporal) e.getExpression()).getOperator() == ExpressionTemporal.R_I) {
-					instRewards.add(e);
+				if (e.getExpression() instanceof ExpressionTemporal) {
+					int op = ((ExpressionTemporal) e.getExpression()).getOperator();
+					if (op == ExpressionTemporal.R_I && !nondet) {
+						instRewards.add(e);
+					} else if (op == ExpressionTemporal.R_F0) {
+						zeroRewards.add(e);
+					}
 				}
 			}
 		});
@@ -226,6 +236,14 @@ public class AppliedStrategyExplicit<Value> implements AppliedStrategy<Value>, M
 			int r = e.getRewardStructIndexByIndexObject(inducedRewardInfo.getRewardStructNames(), constantValues);
 			if (inducedRewardInfo.rewardStructHasTransitionRewards(r)) {
 				throw new PrismNotSupportedException("Instantaneous rewards for reward structures with transition rewards are not supported under a strategy");
+			}
+		}
+		// Expected values cannot be used for R[F0] (see ProbModelChecker), but any
+		// transition successor rewards were already converted to these
+		for (ExpressionReward e : zeroRewards) {
+			int r = e.getRewardStructIndexByIndexObject(inducedRewardInfo.getRewardStructNames(), constantValues);
+			if (origRewardInfo.rewardStructHasTransitionSuccRewards(r)) {
+				throw new PrismNotSupportedException("State-action-state rewards are not supported for the F0 reward operator");
 			}
 		}
 	}
