@@ -584,7 +584,7 @@ The clocks of a model are a subset $V^\mathit{clock}\subseteq V$ of its variable
 We write $\mathit{CC}(V^\mathit{clock})$ for the set of [clock constraints](PRISMLanguageSyntax.md#clocks)
 over $V^\mathit{clock}$ in which any other variables have been replaced by values.
 We describe here how a PRISM model defines a PTA;
-for the semantics of a PTA itself, see the [PTA guide](../ModelTypes/Real-timeModels.md)
+for the semantics of a PTA itself, see the [property semantics](PRISMPropertySemantics.md#real-time-models)
 and [[KNSW07](References.md#KNSW07)].
 
 A PTA is a tuple $\mathcal{M}=(S,\underline{s},V^\mathit{clock},A,\mathit{inv},\mathit{enab},P)$ where:
@@ -736,7 +736,8 @@ $$
 $$
 
 How a distribution is chosen from this set (in the best or worst case) when checking properties
-is described in the [uncertain models guide](../ModelTypes/UncertainModels.md#properties).
+is described in the [uncertain models guide](../ModelTypes/UncertainModels.md#properties)
+and the [property semantics](PRISMPropertySemantics.md#uncertain-models).
 
 In a PRISM model, some weights in updates are closed intervals $[\ell,h]$ instead of probabilities,
 and a probability $p$ is treated as the interval $[p,p]$.
@@ -817,9 +818,9 @@ and these are undefined if there is no such pair.
 PRISM does not check that actions are unique, so in general each element of $\llbracket \mathcal{P} \rrbracket_s$
 is a separate choice, with its own bounds.
 
-For an IDTMC, this page only defines the semantics for models in which
-each reachable state $s$ has at most one element $(a,u)$ in $\llbracket \mathcal{P} \rrbracket_s$,
-in which case $\check{P}(s,\cdot)=\llbracket u \rrbracket^\ell_s$ and $\hat{P}(s,\cdot)=\min(1,\llbracket u \rrbracket^h_s)$.
+For an IDTMC, each reachable state $s$ must have at most one element $(a,u)$ in $\llbracket \mathcal{P} \rrbracket_s$,
+i.e., at most one command enabled (after synchronisation).
+Then $\check{P}(s,\cdot)=\llbracket u \rrbracket^\ell_s$ and $\hat{P}(s,\cdot)=\min(1,\llbracket u \rrbracket^h_s)$.
 
 Intervals can also be used in POMDPs, giving an **interval POMDP** (IPOMDP),
 which is a tuple $\mathcal{M}=(S,\underline{s},A,\check{P},\hat{P},Z,O)$

@@ -34,7 +34,8 @@ There are various different types of reward properties:
 
 Below, we consider each of these cases in turn.
 The descriptions here are kept relatively informal.
-Precise definitions for most of these can be found in, for example,
+Precise definitions are in the [property semantics](../Reference/PRISMPropertySemantics.md#the-r-operator) reference.
+For background, see, for example,
 [[KNP07a](../Reference/References.md#KNP07a)] (for DTMCs and CTMCs) or [[FKNP11](../Reference/References.md#FKNP11)] (for MDPs).
 
 For all but instantaneous reward properties,
@@ -99,7 +100,7 @@ Intuitively, a *co-safe* formula is one that is satisfied within a finite period
 and remains true for ever once it becomes true for the first time.
 For simplicity, PRISM actually supports the *syntactic* co-safe fragment of LTL,
 which is defined as any LTL formula that only uses the temporal operators `F`, `U` and `X`
-(but not `G`, for example).
+(but not `G`, for example), without [time bounds](ThePOperator.md#bounded).
 PRISM's notation for LTL formulas is described in "[LTL-style path properties](ThePOperator.md#ltl)".
 
 <a id="cumulative"></a>
@@ -217,3 +218,5 @@ $$\mathbb{E}_s\Big[\, \sum_{i=0}^{k-1} d^i \big( \rho(s_i) + \iota(s_i, s_{i+1})
 where $s_0 s_1 s_2 \ldots$ is a path starting in $s_0 = s$, $\rho$ gives the state rewards and $\iota$ the transition rewards.
 With $d=1$, this is the same as the undiscounted `C<=k`.
 For MDPs, the value is minimised or maximised over strategies, as for other reward properties.
+
+Discounts are not supported by the [exact](../ConfiguringPRISM/ComputationEngines.md#exact) and [parametric](../ConfiguringPRISM/ComputationEngines.md#parametric) engines.
