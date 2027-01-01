@@ -1,0 +1,43 @@
+// RESULT: 0.7
+<<p1>> Pmax=? [ F s=2 ];
+
+// RESULT: 0.4
+<<p1>> Pmin=? [ F s=2 ];
+
+// [[C]] P>=p is the negation of <<C>> P<p, and [[C]] P<=p that of <<C>> P>p
+
+// RESULT: true
+<<p1>> P>=0.5 [ F s=2 ];
+
+// RESULT: false
+[[p1]] P>=0.5 [ F s=2 ];
+
+// RESULT: true
+<<p1>> P<0.5 [ F s=2 ];
+
+// RESULT: false
+[[p1]] P<=0.5 [ F s=2 ];
+
+// RESULT: false
+<<p2>> P>=0.5 [ F s=2 ];
+
+// RESULT: true
+[[p2]] P>=0.5 [ F s=2 ];
+
+// RESULT: true
+[[p2]] P<=0.5 [ F s=2 ];
+
+// RESULT: true
+[[]] P>=0.9 [ F s=2 ];
+
+// RESULT: false
+[[*]] P>=0.3 [ F s=2 ];
+
+// RESULT: true
+<<p1>> R{"r"}>=0.5 [ F s=4 ];
+
+// RESULT: false
+[[p1]] R{"r"}>=0.5 [ F s=4 ];
+
+// RESULT: true
+[[p2]] R{"r"}>=0.5 [ F s=4 ];

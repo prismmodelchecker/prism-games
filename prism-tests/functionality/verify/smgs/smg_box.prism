@@ -1,0 +1,26 @@
+// The operator [[C]] on a turn-based game, for properties with a bound (MTBDD engine only).
+// For the probability of reaching state 2: if player 1 maximises and player 2 minimises, it is 0.7,
+// and if player 1 minimises and player 2 maximises, it is 0.4. Reward "r" has the same values.
+
+smg
+
+player p1 [a], [b], [e] endplayer
+player p2 [c], [d] endplayer
+
+module M
+
+	s : [0..4] init 0;
+
+	[a] s=0 -> (s'=1);
+	[b] s=0 -> 0.7 : (s'=2) + 0.3 : (s'=3);
+	[e] s=0 -> 0.4 : (s'=2) + 0.6 : (s'=3);
+	[c] s=1 -> (s'=2);
+	[d] s=1 -> 0.2 : (s'=2) + 0.8 : (s'=3);
+	[a] s=2 | s=3 -> (s'=4);
+	[a] s=4 -> true;
+
+endmodule
+
+rewards "r"
+	s=2 : 1;
+endrewards
