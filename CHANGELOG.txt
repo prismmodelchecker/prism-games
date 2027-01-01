@@ -132,7 +132,15 @@ Version 1.0 (first released 18/10/2012)
 Below are the details of the changes in each new version of PRISM.
 
 -----------------------------------------------------------------------------
-Latest changes (up to bc93fd2f2)
+Latest changes (up to bdc045c3b)
+-----------------------------------------------------------------------------
+
+* Various bugfixes
+  - explicit engine: non-convergence of multi-objective value iteration
+  - <<>> and [[]] operators on MDPs/PTAs: fix <<>> with =?, disallow [[...]] with =?
+
+-----------------------------------------------------------------------------
+Version 4.13 (first released 1/1/2027)
 -----------------------------------------------------------------------------
 
 * New syntax for updates in the PRISM modelling language
@@ -209,6 +217,7 @@ Latest changes (up to bc93fd2f2)
   - API: exception, not exit, if the native library cannot be loaded
   - new AST classes for updates (Updates, Update, UpdateElement removed)
   - EBNF grammar generated from parser, checked in CI
+  - developer guide added to the source repository (doc/developers)
   - separate macOS CI job
 
 -----------------------------------------------------------------------------

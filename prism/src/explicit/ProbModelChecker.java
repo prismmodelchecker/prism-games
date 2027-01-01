@@ -670,6 +670,10 @@ public class ProbModelChecker extends NonProbModelChecker
 				throw new PrismNotSupportedException("Strategy generation for " + genStratPlayers.description() + " is not yet supported for concurrent games (only for the coalition)");
 			}
 		}
+		// For numerical queries on non-games, an empty coalition can swap min and max
+		if (!model.getModelType().multiplePlayers() && expr.swapsMinMaxForSinglePlayer() && exprSub instanceof ExpressionQuant) {
+			exprSub = ((ExpressionQuant) exprSub).swapMinMax();
+		}
 		// Pass onto relevant method:
 		// P operator
 		if (exprSub instanceof ExpressionProb) {

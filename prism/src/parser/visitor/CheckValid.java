@@ -110,5 +110,13 @@ public class CheckValid extends ASTTraverse
 				throw new PrismLangException("The " + e.getOperatorString() + " operator must contain either \"*\" or be empty for an " + modelType);
 			}
 		}
+		// Numerical (=?) queries are only allowed for <<>>
+		if (!e.isThereExists()) {
+			for (Expression operand : e.getOperands()) {
+				if (operand instanceof ExpressionQuant && ((ExpressionQuant) operand).getBound() == null) {
+					throw new PrismLangException("Numerical (=?) queries are only allowed with the <<>> operator, not [[]]", e);
+				}
+			}
+		}
 	}
 }
