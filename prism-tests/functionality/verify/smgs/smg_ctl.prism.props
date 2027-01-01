@@ -1,0 +1,41 @@
+// RESULT: false
+A [ F s=2 ];
+
+// RESULT: true
+E [ F s=2 ];
+
+// RESULT: true
+A [ G (s=3 => A [ G s=3 ]) ];
+
+// RESULT: false
+A [ G s<3 ];
+
+// Numbers of states satisfying each property
+
+// RESULT: 1
+filter(count, A [ F s=2 ]);
+
+// RESULT: 3
+filter(count, A [ F s>=2 ]);
+
+// RESULT: 3
+filter(count, E [ F s=3 ]);
+
+// RESULT: 3
+filter(count, A [ X s>=2 ]);
+
+// RESULT: 3
+filter(count, E [ X s=2 ]);
+
+// RESULT: 1
+filter(count, E [ G s<2 ]);
+
+// RESULT: 2
+filter(count, A [ G s>=2 ]);
+
+// RESULT: 2
+filter(count, E [ s<1 U s=1 ]);
+
+// RESULT: 3
+filter(count, A [ s<2 U s>=2 ]);
+

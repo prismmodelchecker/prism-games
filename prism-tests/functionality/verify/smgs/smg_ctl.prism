@@ -1,0 +1,21 @@
+// CTL (non-probabilistic) properties of a turn-based game: the operators A and E
+// quantify over all paths, whichever player controls each state.
+// State 0 (player 1) can loop, with [b], and state 1 (player 2) chooses between states 2 and 3.
+
+smg
+
+player p1 [a], [b] endplayer
+player p2 [c], [d] endplayer
+
+module M
+
+	s : [0..3] init 0;
+
+	[a] s=0 -> (s'=1);
+	[b] s=0 -> 0.5 : (s'=0) + 0.5 : (s'=2);
+	[c] s=1 -> (s'=2);
+	[d] s=1 -> (s'=3);
+	[a] s=2 -> true;
+	[c] s=3 -> true;
+
+endmodule

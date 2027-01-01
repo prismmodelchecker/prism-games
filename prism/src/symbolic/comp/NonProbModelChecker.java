@@ -262,7 +262,7 @@ public class NonProbModelChecker extends StateModelChecker
 		b = checkExpressionDD(expr.getOperand2(), model.getReach().copy());
 
 		// Get transition relation
-		if (model.getModelType() == ModelType.MDP) {
+		if (model.getModelType().nondeterministic()) {
 			JDD.Ref(trans01);
 			transRel = JDD.ThereExists(trans01, ((NondetModel) model).getAllDDNondetVars());
 		} else {
@@ -325,7 +325,7 @@ public class NonProbModelChecker extends StateModelChecker
 		}
 
 		// Get transition relation
-		if (model.getModelType() == ModelType.MDP) {
+		if (model.getModelType().nondeterministic()) {
 			JDD.Ref(trans01);
 			transRel = JDD.ThereExists(trans01, ((NondetModel) model).getAllDDNondetVars());
 		} else {
@@ -480,7 +480,7 @@ public class NonProbModelChecker extends StateModelChecker
 		l = System.currentTimeMillis();
 
 		// Get transition relation
-		if (model.getModelType() == ModelType.MDP) {
+		if (model.getModelType().nondeterministic()) {
 			JDD.Ref(trans01);
 			transRel = JDD.ThereExists(trans01, ((NondetModel) model).getAllDDNondetVars());
 		} else {
