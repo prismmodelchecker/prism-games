@@ -2867,6 +2867,11 @@ public class Prism extends PrismComponent implements PrismSettingsListener
 			mainLog.printWarning("Roundtrip testing not supported for parametric models; skipping testing");
 			return;
 		}
+		// STPGs are imported from UMB as SMGs (it does not distinguish them), which support different properties
+		if (getModelType() == ModelType.STPG && format == ModelExportFormat.UMB) {
+			mainLog.printWarning("Roundtrip testing not supported for STPGs in UMB format; skipping testing");
+			return;
+		}
 		// Restore the original model's reward generator, if replaced by a previous roundtrip
 		if (testRoundTripImportedRewardGenerator != null && getRewardGenerator() == testRoundTripImportedRewardGenerator) {
 			setRewardGenerator(testRoundTripOrigRewardGenerator);
