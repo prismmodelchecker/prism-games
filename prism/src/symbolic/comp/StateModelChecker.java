@@ -1517,7 +1517,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 			// Compute/display min
 			d = vals.minOverBDD(ddFilter);
 			mainLog.print("\nMinimum value over " + filterStatesString + ": ");
-			mainLog.println(decodeFromDouble(expr.getType(), d));
+			mainLog.println(decodeFromDouble(expr.getOperand().getType(), d));
 			// Find states that (are close to) selected value
 			ddMatch = vals.getBDDFromCloseValue(d);
 			JDD.Ref(ddFilter);
@@ -1533,7 +1533,7 @@ public class StateModelChecker extends PrismNativeComponent implements ModelChec
 			// Compute/display max
 			d = vals.maxOverBDD(ddFilter);
 			mainLog.print("\nMaximum value over " + filterStatesString + ": ");
-			mainLog.println(decodeFromDouble(expr.getType(), d));
+			mainLog.println(decodeFromDouble(expr.getOperand().getType(), d));
 			// Find states that (are close to) selected value
 			ddMatch = vals.getBDDFromCloseValue(d);
 			JDD.Ref(ddFilter);
