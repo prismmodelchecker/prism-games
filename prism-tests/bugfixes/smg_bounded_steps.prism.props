@@ -1,0 +1,14 @@
+// RESULT: 1-pow(1-1e-7,100)
+<<p1>> Pmax=? [ F<=200 s=2 ];
+
+// RESULT: 0
+<<p1>> Pmax=? [ F<=0 s=2 ];
+
+// RESULT: 1e-5
+<<p1>> R{"small"}max=? [ C<=100 ];
+
+// RESULT: 100
+<<p1>> R{"one"}max=? [ C<=100 ];
+
+// RESULT: 200
+<<p1>> R{"one"}min=? [ C<=200 ];

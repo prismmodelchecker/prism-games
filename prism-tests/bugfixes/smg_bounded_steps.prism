@@ -1,0 +1,23 @@
+// Step-bounded properties, where the values change slowly or the bound is large.
+// The MTBDD engine used to stop early for SMGs, if the values changed by less than epsilon in one step,
+// and give an error if the bound was above the maximum number of iterations.
+
+smg
+
+player p1 [a] endplayer
+player p2 [b] endplayer
+
+module m
+	s:[0..2] init 0;
+	[a] s=0 -> 1-1e-7:(s'=1) + 1e-7:(s'=2);
+	[b] s=1 -> (s'=0);
+	[a] s=2 -> true;
+endmodule
+
+rewards "small"
+	true : 1e-7;
+endrewards
+
+rewards "one"
+	true : 1;
+endrewards

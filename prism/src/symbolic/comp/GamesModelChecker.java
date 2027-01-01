@@ -80,6 +80,7 @@ public class GamesModelChecker extends NonProbModelChecker
 	protected boolean prob0;
 	protected boolean prob1;
 	protected int maxIters;
+	protected int termCrit;
 
 	// Constructor
 
@@ -100,6 +101,7 @@ public class GamesModelChecker extends NonProbModelChecker
 		prob0 = prism.getProb0();
 		prob1 = prism.getProb1();
 		maxIters = prism.getMaxIters();
+		termCrit = prism.getTermCrit();
 	}
 
 	// Model checking functions
@@ -995,13 +997,13 @@ public class GamesModelChecker extends NonProbModelChecker
 			// Yes states
 			sol = JDD.Max(sol, yes.copy());
 			// Check convergence
-			done = JDD.EqualSupNorm(sol, tmp, termCritParam);
+			done = hasConverged(sol, tmp, k);
 			JDD.Deref(tmp);
 			iters++;
-			if (iters == maxIters) {
-				break;
-			} else if (iters == k) {
+			if (iters == k) {
 				done = true;
+			} else if (k < 0 && iters == maxIters) {
+				break;
 			}
 		}
 
@@ -1262,15 +1264,15 @@ public class GamesModelChecker extends NonProbModelChecker
 				sol = JDD.ITE(inf.copy(), JDD.PlusInfinity(), sol);
 			}
 			sol = JDD.SwapVariables(sol, allDDRowVars, allDDColVars);
-			done = JDD.EqualSupNorm(sol, tmp, termCritParam);
+			done = hasConverged(sol, tmp, k);
 
 			JDD.Deref(tmp);
 			iters++;
 
-			if (iters == maxIters) {
-				break;
-			} else if (iters == k) {
+			if (iters == k) {
 				done = true;
+			} else if (k < 0 && iters == maxIters) {
+				break;
 			}
 		}
 
@@ -1485,7 +1487,25 @@ public class GamesModelChecker extends NonProbModelChecker
 	}*/
 
 	// Auxiliary functions
-	
+
+	/**
+	 * Check whether value iteration can stop, by comparing the last two solution vectors.
+	 * If it is for a fixed number of steps, it can only stop early if nothing has changed.
+	 * @param sol Current solution
+	 * @param solPrev Previous solution
+	 * @param k Number of steps (negative if unbounded)
+	 */
+	protected boolean hasConverged(JDDNode sol, JDDNode solPrev, int k)
+	{
+		if (k >= 0) {
+			return sol.equals(solPrev);
+		} else if (termCrit == Prism.ABSOLUTE) {
+			return JDD.EqualSupNorm(sol, solPrev, termCritParam);
+		} else {
+			return JDD.EqualSupNormRel(sol, solPrev, termCritParam);
+		}
+	}
+
 	/**
 	 * Set a coalition of players for the current SMG
 	 * (which effectively makes it an STPG with player 1 representing the coalition and 2 the rest).

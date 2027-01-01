@@ -441,6 +441,14 @@ JNIEXPORT jboolean JNICALL Java_jdd_JDD_DD_1EqualSupNorm
 
 /*
  * Class:     jdd_JDD
+ * Method:    DD_EqualSupNormRel
+ * Signature: (JJD)Z
+ */
+JNIEXPORT jboolean JNICALL Java_jdd_JDD_DD_1EqualSupNormRel
+  (JNIEnv *, jclass, jlong, jlong, jdouble);
+
+/*
+ * Class:     jdd_JDD
  * Method:    DD_FindMin
  * Signature: (J)D
  */

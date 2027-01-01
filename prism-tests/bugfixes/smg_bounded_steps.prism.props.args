@@ -1,0 +1,4 @@
+-ex
+-m -relative -maxiters 150
+-m -absolute -maxiters 150
+-m -relative -epsilon 0.1

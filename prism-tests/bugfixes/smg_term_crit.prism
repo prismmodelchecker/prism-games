@@ -1,0 +1,23 @@
+// Small values (0.0002), for which the convergence check matters.
+// The MTBDD engine used to check the absolute error for SMGs, even for -relative (the default),
+// so value iteration stopped too early and the result was not accurate.
+
+smg
+
+player p1 [a] endplayer
+player p2 [b] endplayer
+
+// The players take turns. In each round, the game continues with probability 0.5.
+// Otherwise, it stops, in s=1 (with a small probability) or s=2.
+
+module m
+	s:[0..3] init 0;
+	[a] s=0 -> 0.5:(s'=3) + 0.0001:(s'=1) + 0.4999:(s'=2);
+	[b] s=3 -> 0.5:(s'=0) + 0.0001:(s'=1) + 0.4999:(s'=2);
+	[a] s=1 -> true;
+	[a] s=2 -> true;
+endmodule
+
+rewards "r"
+	s=0 | s=3 : 0.0001;
+endrewards

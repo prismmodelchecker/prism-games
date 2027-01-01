@@ -88,6 +88,7 @@ public class JDD
 	private static native long DD_Interval(long dd, double lower, double upper);
 	private static native long DD_RoundOff(long dd, int places);
 	private static native boolean DD_EqualSupNorm(long dd1, long dd2, double epsilon);
+	private static native boolean DD_EqualSupNormRel(long dd1, long dd2, double epsilon);
 	private static native double DD_FindMin(long dd);
 	private static native double DD_FindMinPositive(long dd);
 	private static native double DD_FindMax(long dd);
@@ -977,6 +978,18 @@ public class JDD
 	public static boolean EqualSupNorm(JDDNode dd1, JDDNode dd2, double epsilon)
 	{
 		boolean rv = DD_EqualSupNorm(dd1.ptr(), dd2.ptr(), epsilon);
+		checkForCuddError();
+		return rv;
+	}
+
+	/**
+	 * returns true if the maximum relative difference between dd1 and dd2
+	 * (i.e., |dd1-dd2|/|dd1|) is less than epsilon, returns false otherwise
+	 * <br>[ REFS: <i>none</i>, DEREFS: <i>none</i> ]
+	 */
+	public static boolean EqualSupNormRel(JDDNode dd1, JDDNode dd2, double epsilon)
+	{
+		boolean rv = DD_EqualSupNormRel(dd1.ptr(), dd2.ptr(), epsilon);
 		checkForCuddError();
 		return rv;
 	}

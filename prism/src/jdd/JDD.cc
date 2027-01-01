@@ -421,6 +421,14 @@ JNIEXPORT jboolean JNICALL Java_jdd_JDD_DD_1EqualSupNorm(JNIEnv *env, jclass cls
 //------------------------------------------------------------------------------
 
 
+JNIEXPORT jboolean JNICALL Java_jdd_JDD_DD_1EqualSupNormRel(JNIEnv *env, jclass cls, jlong __jlongpointer dd1, jlong __jlongpointer dd2, jdouble epsilon)
+{
+	return DD_EqualSupNormRel(ddman, jlong_to_DdNode(dd1), jlong_to_DdNode(dd2), epsilon);
+}
+
+//------------------------------------------------------------------------------
+
+
 JNIEXPORT jdouble JNICALL Java_jdd_JDD_DD_1FindMin(JNIEnv *env, jclass cls, jlong __jlongpointer dd)
 {
 	return DD_FindMin(ddman, jlong_to_DdNode(dd));

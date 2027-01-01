@@ -1,0 +1,11 @@
+// RESULT: 0.0002
+<<p1>> Pmax=? [ F s=1 ];
+
+// RESULT: 0.0002
+<<p1>> Pmin=? [ F s=1 ];
+
+// RESULT: 0.0002
+<<p1>> R{"r"}max=? [ F s=1|s=2 ];
+
+// RESULT: 0.0002
+<<p1>> R{"r"}min=? [ F s=1|s=2 ];
