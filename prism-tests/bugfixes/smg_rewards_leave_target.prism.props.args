@@ -1,0 +1,7 @@
+-ex -const after=0,stay=false
+-ex -const after=1,stay=false
+-ex -const after=2,stay=false
+-ex -const after=0,stay=true
+-ex -const after=1,stay=true
+-ex -const after=2,stay=true
+-ex -valiter -const after=2,stay=true

@@ -1,0 +1,39 @@
+// Turn-based game where play continues, with more rewards, after the target (s=1) is reached.
+// Expected rewards to reach the target should not depend on what happens there, and
+// in particular should not be infinite because of rewards after it.
+
+smg
+
+// What happens in the target: 0 = stay there, 1 = move to another state and stay, 2 = back to the start
+const int after;
+// Can player 2 also stay in s=3 (with a reward each time)?
+const bool stay;
+
+player p1
+	[go], [detour]
+endplayer
+
+player p2
+	[short], [long], [stay], [next], [leave], [end]
+endplayer
+
+module m
+	s : [0..5] init 0;
+	// Expected reward 4 to reach the target
+	[go] s=0 -> 0.25:(s'=1) + 0.75:(s'=0);
+	// Reward 2 or 3, depending on player 2
+	[detour] s=0 -> (s'=3);
+	[short] s=3 -> (s'=1);
+	[long] s=3 -> (s'=4);
+	[stay] s=3 & stay -> true;
+	[next] s=4 -> (s'=1);
+	// After the target
+	[leave] s=1 & after=0 -> true;
+	[leave] s=1 & after=1 -> (s'=5);
+	[leave] s=1 & after=2 -> (s'=0);
+	[end] s=5 -> true;
+endmodule
+
+rewards "r"
+	true : 1;
+endrewards

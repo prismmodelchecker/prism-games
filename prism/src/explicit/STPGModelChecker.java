@@ -1461,8 +1461,12 @@ public class STPGModelChecker extends ProbModelChecker
 		all.flip(0, n);
 		// BitSet none = new BitSet();
 
+		// Rewards after reaching the target are not counted
+		BitSet notTarget = (BitSet) target.clone();
+		notTarget.flip(0, n);
+
 		while (true) {
-			b2 = prob1(stpg, null, b1, min1, min2);
+			b2 = prob1(stpg, notTarget, b1, min1, min2);
 
 			BitSet b3 = new BitSet();
 			stpg.prob1step(all, b2, all, min1, min2, b3);
@@ -1483,7 +1487,7 @@ public class STPGModelChecker extends ProbModelChecker
 			b1 = tmp;
 		}
 
-		inf = prob0(stpg, null, b1, min1, min2);
+		inf = prob0(stpg, notTarget, b1, min1, min2);
 		inf.flip(0, n);
 
 		timerProb1 = System.currentTimeMillis() - timerProb1;
@@ -1694,8 +1698,12 @@ public class STPGModelChecker extends ProbModelChecker
 		all.flip(0, n);
 		// BitSet none = new BitSet();
 
+		// Rewards after reaching the target are not counted
+		BitSet notTarget = (BitSet) target.clone();
+		notTarget.flip(0, n);
+
 		while (true) {
-			b2 = prob1(stpg, null, b1, min1, min2);
+			b2 = prob1(stpg, notTarget, b1, min1, min2);
 
 			BitSet b3 = new BitSet();
 			stpg.prob1step(all, b2, all, min1, min2, b3);
@@ -1720,7 +1728,7 @@ public class STPGModelChecker extends ProbModelChecker
 		b1.and(positiveProb);
 
 		// computing infty states
-		inf = prob0(stpg, null, b1, min1, min2);
+		inf = prob0(stpg, notTarget, b1, min1, min2);
 		inf.flip(0, n);
 
 		// Get the rich man's strategy and its values

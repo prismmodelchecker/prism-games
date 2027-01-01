@@ -1,0 +1,66 @@
+// Rewards count even if the target is not reached
+// RESULT (stay=false): 3
+// RESULT (stay=true): 4
+<<p1>> R{"r"}min=? [ Fc s=1 ];
+
+// RESULT: 2
+<<p1,p2>> R{"r"}min=? [ Fc s=1 ];
+
+// RESULT: 4
+<<p1>> R{"r"}max=? [ Fc s=1 ];
+
+// RESULT (stay=false): 4
+// RESULT (stay=true): Infinity
+<<p1,p2>> R{"r"}max=? [ Fc s=1 ];
+
+// RESULT: 4
+<<p2>> R{"r"}min=? [ Fc s=1 ];
+
+// RESULT (stay=false): 3
+// RESULT (stay=true): 4
+<<p2>> R{"r"}max=? [ Fc s=1 ];
+
+// Rewards only count if the target is reached
+// RESULT (stay=false): 3
+// RESULT (stay=true): 4
+<<p1>> R{"r"}min=? [ F0 s=1 ];
+
+// RESULT (stay=false): 2
+// RESULT (stay=true): 0
+<<p1,p2>> R{"r"}min=? [ F0 s=1 ];
+
+// RESULT: 4
+<<p1>> R{"r"}max=? [ F0 s=1 ];
+
+// RESULT (stay=false): 4
+// RESULT (stay=true): Infinity
+<<p1,p2>> R{"r"}max=? [ F0 s=1 ];
+
+// RESULT: 4
+<<p2>> R{"r"}min=? [ F0 s=1 ];
+
+// RESULT (stay=false): 3
+// RESULT (stay=true): 4
+<<p2>> R{"r"}max=? [ F0 s=1 ];
+
+// Infinite reward if the target is not reached
+// RESULT (stay=false): 3
+// RESULT (stay=true): 4
+<<p1>> R{"r"}min=? [ F s=1 ];
+
+// RESULT: 2
+<<p1,p2>> R{"r"}min=? [ F s=1 ];
+
+// RESULT: 4
+<<p1>> R{"r"}max=? [ F s=1 ];
+
+// RESULT (stay=false): 4
+// RESULT (stay=true): Infinity
+<<p1,p2>> R{"r"}max=? [ F s=1 ];
+
+// RESULT: 4
+<<p2>> R{"r"}min=? [ F s=1 ];
+
+// RESULT (stay=false): 3
+// RESULT (stay=true): 4
+<<p2>> R{"r"}max=? [ F s=1 ];
