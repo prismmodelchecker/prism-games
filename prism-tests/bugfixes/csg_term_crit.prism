@@ -1,0 +1,31 @@
+// Small values (0.0002), for which the convergence check matters.
+// The checks for relative and absolute error used to be swapped for CSGs,
+// so, by default (relative), value iteration stopped when the absolute error
+// was below 1e-6, and the result was not accurate.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+
+// In each round, the game stays in s=0 with probability 0.5.
+// Otherwise, it stops, in s=1 (with a small probability, only if the players' choices match) or s=2.
+// Both players should choose uniformly at random, so each round ends in s=1 with probability 0.0001
+
+module m1
+	s:[0..2] init 0;
+	[a1,b1] s=0 -> 0.5:true + 0.0002:(s'=1) + 0.4998:(s'=2);
+	[a1,b2] s=0 -> 0.5:true + 0.5:(s'=2);
+	[a2,b1] s=0 -> 0.5:true + 0.5:(s'=2);
+	[a2,b2] s=0 -> 0.5:true + 0.0002:(s'=1) + 0.4998:(s'=2);
+	[a1] s>0 -> true;
+endmodule
+
+module m2
+	[b1] true -> true;
+	[b2] true -> true;
+endmodule
+
+rewards "r"
+	s=0 : 0.0001;
+endrewards

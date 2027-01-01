@@ -521,7 +521,7 @@ public class CSGModelChecker extends ProbModelChecker
 				}
 			}
 			k++;
-			done = PrismUtils.doublesAreClose(nsol, ntmp, termCritParam, termCrit == TermCrit.RELATIVE);
+			done = PrismUtils.doublesAreClose(nsol, ntmp, termCritParam, termCrit == TermCrit.ABSOLUTE);
 			if (!done && k == maxIters) {
 				throw new PrismException("Could not converge after " + maxIters + " iterations");
 			} else if (k == limit) {
@@ -1127,7 +1127,7 @@ public class CSGModelChecker extends ProbModelChecker
 				}
 			}
 			k++;
-			done = PrismUtils.doublesAreClose(nsol, ntmp, termCritParam, termCrit == TermCrit.RELATIVE);
+			done = PrismUtils.doublesAreClose(nsol, ntmp, termCritParam, termCrit == TermCrit.ABSOLUTE);
 			if (!done && k == maxIters) {
 				throw new PrismException("Could not converge after " + maxIters + " iterations");
 			} else if (k == limit) {
