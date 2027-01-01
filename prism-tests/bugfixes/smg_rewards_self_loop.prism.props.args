@@ -1,0 +1,5 @@
+-ex
+-ex -valiter
+-ex -test:strat
+-ex -valiter -test:strat
+-m

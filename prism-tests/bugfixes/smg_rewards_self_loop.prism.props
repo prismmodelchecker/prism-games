@@ -1,0 +1,23 @@
+// Resend message 2 until it arrives: 2/0.85
+// RESULT: 40/17
+<<p1>> R{"sends"}min=? [ F c=2 ];
+
+// RESULT: 40/17
+<<p1,p2>> R{"sends"}min=? [ F c=2 ];
+
+// Expected number of lost messages is 0.15/0.85, with reward 2 for each
+// RESULT: 6/17
+<<p1>> R{"lost"}min=? [ F c=2 ];
+
+// RESULT: true
+<<p1>> R{"lost"}<=0.36 [ F c=2 ];
+
+// RESULT: false
+<<p1>> R{"lost"}<=0.35 [ F c=2 ];
+
+// Player 1 maximises by staying in the loop
+// RESULT: Infinity
+<<p1>> R{"lost"}max=? [ F c=2 ];
+
+// RESULT: Infinity
+<<p2>> R{"lost"}min=? [ F c=2 ];

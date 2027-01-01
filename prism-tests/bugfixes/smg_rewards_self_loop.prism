@@ -1,0 +1,42 @@
+// Zero-reward self-loops in a turn-based game: [restart] when h=0 and c=0
+// (and [wait], for player 2). Min expected reward to reach a target has to be
+// infinite for strategies that stay in the loop, rather than 0.
+
+// A host sends messages to a client, over a lossy connection
+
+smg
+
+player p1
+	[send1], [send2], [restart]
+endplayer
+
+player p2
+	[request], [wait]
+endplayer
+
+module host
+	h : [0..2] init 0;
+	[send1] h=0 -> (h'=1); // send message 1
+	[send2] h=0 -> (h'=2); // send message 2
+	[restart] c=0 -> (h'=0); // restart
+endmodule
+
+module client
+	c : [0..2] init 0;
+	[send1] c=0 -> 0.85 : (c'=1) + 0.15 : (c'=0); // receive message 1
+	[send2] c=0 -> 0.85 : (c'=2) + 0.15 : (c'=0); // receive message 2
+	[request] c=1 -> (c'=0); // request another message
+	[wait] c!=0 -> true; // wait
+endmodule
+
+// Transition rewards
+rewards "sends"
+	[send1] true : 1;
+	[send2] true : 2;
+endrewards
+
+// State rewards
+rewards "lost"
+	h=2 & c=0 : 2;
+	h=1 & c=0 : 1;
+endrewards

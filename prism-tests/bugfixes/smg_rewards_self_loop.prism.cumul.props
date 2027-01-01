@@ -1,0 +1,3 @@
+// Here, staying in the loop gives the reward accumulated so far, i.e. 0
+// RESULT: 0
+<<p1>> R{"lost"}min=? [ Fc c=2 ];

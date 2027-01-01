@@ -1293,7 +1293,9 @@ public class STPGModelChecker extends ProbModelChecker
 		}
 
 		// Compute real rewards
-		res = computeReachRewardsNumeric(stpg, rewards, target, inf, min1, min2, init, known, 1.0);
+		// (choices that just loop are given infinite reward since, if the reward is zero,
+		// Gauss-Seidel would use 0 as their value, and lose the upper bound used to initialise)
+		res = computeReachRewardsNumeric(stpg, makeSelfLoopRewardsInfinite(stpg, rewards, target), target, inf, min1, min2, init, known, 1.0);
 
 		// Finished expected reachability
 		timer = System.currentTimeMillis() - timer;
@@ -1305,6 +1307,32 @@ public class STPGModelChecker extends ProbModelChecker
 		res.timePre = timerProb1 / 1000.0;
 
 		return res;
+	}
+
+	/**
+	 * Get a copy of some rewards where, for non-target states, any choice that always stays
+	 * in the same state has infinite reward: repeating it means never reaching the target.
+	 * The rewards are returned unchanged if there are no such choices.
+	 * @param stpg The STPG
+	 * @param rewards The rewards
+	 * @param target Target states
+	 */
+	private STPGRewards<Double> makeSelfLoopRewardsInfinite(STPG<Double> stpg, STPGRewards<Double> rewards, BitSet target)
+	{
+		RewardsSimple<Double> rewardsNew = null;
+		int n = stpg.getNumStates();
+		for (int i = target.nextClearBit(0); i < n; i = target.nextClearBit(i + 1)) {
+			int s = i;
+			for (int j = 0; j < stpg.getNumChoices(s); j++) {
+				if (stpg.allSuccessorsMatch(s, j, t -> t == s)) {
+					if (rewardsNew == null) {
+						rewardsNew = new RewardsSimple<>(rewards, stpg, r -> r, Evaluator.forDouble());
+					}
+					rewardsNew.setTransitionReward(s, j, Double.POSITIVE_INFINITY);
+				}
+			}
+		}
+		return rewardsNew == null ? rewards : rewardsNew;
 	}
 
 	/**
