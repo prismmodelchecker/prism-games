@@ -3968,6 +3968,22 @@ public class Prism extends PrismComponent implements PrismSettingsListener
 			switchedToExplicitEngine = true;
 			setEngine(Prism.EXPLICIT);
 		}
+		// Some solution methods are not implemented for turn-based games
+		if (getModelType().multiplePlayers() && !getModelType().concurrent()) {
+			List<String> ignored = new ArrayList<>();
+			if (getMDPSolnMethod() != Prism.MDP_VALITER && getMDPSolnMethod() != Prism.MDP_GAUSSSEIDEL) {
+				ignored.add(settings.getString(PrismSettings.PRISM_MDP_SOLN_METHOD));
+			}
+			if (settings.getBoolean(PrismSettings.PRISM_TOPOLOGICAL_VI)) {
+				ignored.add("Topological value iteration");
+			}
+			if (settings.getBoolean(PrismSettings.PRISM_INTERVAL_ITER)) {
+				ignored.add("Interval iteration");
+			}
+			for (String method : ignored) {
+				mainLog.printWarning(method + " is not supported for " + getModelType() + "s and will be ignored.");
+			}
+		}
 		try {
 
 			// Build model, if necessary
