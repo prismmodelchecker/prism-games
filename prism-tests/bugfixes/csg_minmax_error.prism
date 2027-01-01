@@ -1,0 +1,27 @@
+// Operators for two-player games (e.g. Pminmax) and for uncertain models are
+// not allowed for games with coalitions: the min or max is for the coalition
+
+csg
+
+player p1
+	m1
+endplayer
+
+player p2
+	m2
+endplayer
+
+module m1
+	s : [0..2] init 0;
+	[a] s=0 -> (s'=1);
+	[b] s=0 -> 0.5:(s'=1) + 0.5:(s'=2);
+	[end] s>0 -> true;
+endmodule
+
+module m2
+	[c] true -> true;
+endmodule
+
+rewards "r"
+	s=0 : 1;
+endrewards

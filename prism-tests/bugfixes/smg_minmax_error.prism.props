@@ -1,0 +1,20 @@
+// RESULT: 0.5
+<<p1>> Pmin=? [ F s=1 ];
+
+// RESULT: Error:can't use
+Pminmin=? [ F s=1 ];
+
+// RESULT: Error:can't use
+Pminmax=? [ F s=1 ];
+
+// RESULT: Error:can't use
+Pmaxmin=? [ F s=1 ];
+
+// RESULT: Error:can't use
+Pmaxmax=? [ F s=1 ];
+
+// RESULT: Error:can't use
+<<p1>> Pminmax=? [ F s=1 ];
+
+// RESULT: Error:can't use
+<<p1>> R{"r"}minmax=? [ C<=2 ];

@@ -157,6 +157,9 @@ public class OpRelOpBound
 					if (relOp == RelOp.EQ && isNumeric()) {
 						throw new PrismLangException("Can't use \"" + op + "=?\" for SMGs; use e.g. \"" + op + "min=?\" or \"" + op + "max=?\"");
 					}
+					if (relOp == RelOp.MINMIN || relOp == RelOp.MINMAX || relOp == RelOp.MAXMIN || relOp == RelOp.MAXMAX) {
+						throw new PrismLangException("Can't use \"" + toString() + "\" for " + modelType + "s; use e.g. \"" + op + "min=?\" or \"" + op + "max=?\"");
+					}
 					if (relOp.isMin() || (forAll && relOp.isLowerBound()) || (!forAll && relOp.isUpperBound())) {
 						minMax = (coalition != null) ? MinMax.minMin(true, false) : MinMax.minMin(true, true);
 					} else {
