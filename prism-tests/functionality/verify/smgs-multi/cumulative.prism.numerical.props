@@ -1,0 +1,7 @@
+// Only bounded queries are supported
+
+// RESULT: Error:not supported for SMGs
+<<1>> R{"r1"}max=? [ C ];
+
+// RESULT: Error:not supported for SMGs
+<<1>> R{"r1"}min=? [ C ];

@@ -884,6 +884,10 @@ public class SMGModelChecker extends ProbModelChecker
 		int gameSize = model.getNumStates();
 
 		RelOp relOp = exprReward.getRelOp(); // direction and strictness of operator
+		// Numerical (=?) queries have no bound to check, so only make sense when computing Pareto sets
+		if (exprReward.getBound() == null && !computePareto) {
+			throw new PrismNotSupportedException("Numerical (=?) queries for total, average or ratio rewards are not supported for SMGs (only bounded ones, e.g. R>=1)");
+		}
 		boolean minimize = false;
 		if (relOp == RelOp.LT || relOp == RelOp.GT) {
 			strictToNonstrict.add(exprReward.toString());
