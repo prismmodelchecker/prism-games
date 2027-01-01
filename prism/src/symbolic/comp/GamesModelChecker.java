@@ -1068,14 +1068,12 @@ public class GamesModelChecker extends NonProbModelChecker
 
 		sol = JDD.SwapVariables(strw.copy(), allDDRowVars, allDDColVars);
 
-		JDDNode nondetmaskrew = JDD.ITE(nondetMask.copy(), JDD.PlusInfinity(), JDD.Constant(0));
-
 		for (i = 0; i < k; i++) {
 
 			// Matrix multiply: trans * target
 			sol = JDD.MatrixMultiply(trans.copy(), sol, allDDColVars, JDD.CMU);
 			// Max (P1) and min (P2)
-			sol = computeMaxMin(sol, nondetmaskrew, min1, min2);
+			sol = computeMaxMinSigned(sol, min1, min2);
 			sol = JDD.SwapVariables(sol, allDDRowVars, allDDColVars);
 
 		}
@@ -1085,7 +1083,6 @@ public class GamesModelChecker extends NonProbModelChecker
 		sol = JDD.SwapVariables(sol, allDDColVars, allDDRowVars);
 		result = new StateValuesMTBDD(sol, model);
 		setCoalition(null);
-		JDD.Deref(nondetmaskrew);
 
 		return result;
 	}
@@ -1559,6 +1556,27 @@ public class GamesModelChecker extends NonProbModelChecker
 		}
 		// Combine/return
 		JDD.Deref(vals);
+		return JDD.Apply(JDD.PLUS, res1, res2);
+	}
+
+	/**
+	 * Perform the min/max over actions for a state-action vector of values
+	 * (as for computeMaxMin), where the values can be negative.
+	 * <br>[ REFS: <i>result</i>; DEREFS: vals ]
+	 */
+	protected JDDNode computeMaxMinSigned(JDDNode vals, boolean min1, boolean min2)
+	{
+		// Min/max for each player, ignoring choices that do not exist
+		// (this gives 0 for states of the other player, whose choices all have value 0, and for unreachable states)
+		JDDNode mask = JDD.And(reach.copy(), nondetMask.copy());
+		JDDNode res1 = JDD.Times(vals.copy(), ddc1.copy());
+		res1 = JDD.ITE(mask.copy(), min1 ? JDD.PlusInfinity() : JDD.MinusInfinity(), res1);
+		res1 = min1 ? JDD.MinAbstract(res1, allDDNondetVars) : JDD.MaxAbstract(res1, allDDNondetVars);
+		JDDNode res2 = JDD.Times(vals.copy(), ddc2.copy());
+		res2 = JDD.ITE(mask.copy(), min2 ? JDD.PlusInfinity() : JDD.MinusInfinity(), res2);
+		res2 = min2 ? JDD.MinAbstract(res2, allDDNondetVars) : JDD.MaxAbstract(res2, allDDNondetVars);
+		// Combine/return
+		JDD.Deref(vals, mask);
 		return JDD.Apply(JDD.PLUS, res1, res2);
 	}
 

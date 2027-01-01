@@ -1,0 +1,40 @@
+// RESULT: -2
+<<p1>> R{"r"}max=? [ I=0 ];
+
+// RESULT: 0
+<<p1>> R{"r"}max=? [ I=1 ];
+
+// RESULT: -1
+<<p1>> R{"r"}min=? [ I=1 ];
+
+// After 2 steps: [a] gives -3 or -1, chosen by player 2, and [b] gives -0.5
+
+// RESULT: -0.5
+<<p1>> R{"r"}max=? [ I=2 ];
+
+// RESULT: -1
+<<p1>> R{"r"}min=? [ I=2 ];
+
+// RESULT: -0.5
+<<p1,p2>> R{"r"}max=? [ I=2 ];
+
+// RESULT: -3
+<<p1,p2>> R{"r"}min=? [ I=2 ];
+
+// RESULT: -1
+<<p2>> R{"r"}max=? [ I=2 ];
+
+// RESULT: -0.5
+<<p2>> R{"r"}min=? [ I=2 ];
+
+// RESULT: false
+<<p1>> R{"r"}>=-0.4 [ I=2 ];
+
+// RESULT: -0.5
+<<p1>> R{"r"}max=? [ I=10 ];
+
+// RESULT: 2
+<<p1>> R{"large"}max=? [ I=1 ];
+
+// RESULT: 1
+<<p1>> R{"large"}min=? [ I=1 ];

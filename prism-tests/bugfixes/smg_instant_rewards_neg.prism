@@ -1,0 +1,37 @@
+// Turn-based game with negative rewards, for instantaneous reward properties
+
+smg
+
+player p1
+	[a], [b]
+endplayer
+
+player p2
+	[c], [d], [e], [end]
+endplayer
+
+module m
+	s : [0..6] init 0;
+	[a] s=0 -> (s'=1);
+	[b] s=0 -> (s'=2);
+	[c] s=1 -> (s'=3);
+	[d] s=1 -> (s'=4);
+	[e] s=2 -> 0.5:(s'=3) + 0.5:(s'=5);
+	[end] s>=3 & s<=5 -> true;
+endmodule
+
+rewards "r"
+	s=0 : -2;
+	s=1 : -1;
+	s=3 : -3;
+	s=4 : -1;
+	s=5 : 2;
+	s=6 : -100; // not reachable
+endrewards
+
+// Rewards of very different sizes
+rewards "large"
+	s=0 : -1e17;
+	s=1 : 1;
+	s=2 : 2;
+endrewards
