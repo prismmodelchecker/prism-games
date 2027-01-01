@@ -1,0 +1,8 @@
+// RESULT: true
+<<p1>> R>=0.5 [ S ];
+
+// RESULT: false
+<<p1>> R>=1.1 [ S ];
+
+// RESULT: true
+<<p1>> R<=0.4 [ S ];

@@ -1,0 +1,11 @@
+// RESULT: true
+<<p1>> R>=2.9 [ C ];
+
+// RESULT: false
+<<p1>> R>=3.1 [ C ];
+
+// RESULT: true
+<<p1>> R<=1.1 [ C ];
+
+// RESULT: false
+<<p1>> R<=0.9 [ C ];

@@ -908,7 +908,7 @@ public class SMGModelChecker extends ProbModelChecker
 		// and during model checking (shifted), and the rewards object obtained may be shared,
 		// e.g., if attached to the model (as it is when strategy generation is on)
 		RewardsExplicit<Double> reward = new RewardsSimple<>((Rewards<Double>) constructExpectedRewards(model, r1), model, Function.identity(), Evaluator.forDouble());
-		params.reward_names.add(exprReward.getRewardStructIndex().toString());
+		params.reward_names.add(exprReward.getRewardStructIndex() == null ? null : exprReward.getRewardStructIndex().toString());
 		int r2 = exprReward.getRewardStructDivIndexByIndexObject(rewardGen, constantValues);
 		RewardsExplicit<Double> divisor = r2 == -1 ? null : (RewardsExplicit<Double>) constructExpectedRewards(model, r2);
 		params.divisor_names.add(r2 == -1 ? null : exprReward.getRewardStructIndexDiv().toString());
