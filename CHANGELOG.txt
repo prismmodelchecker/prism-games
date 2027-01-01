@@ -2,12 +2,10 @@ The top of this file details the changes in new public versions of PRISM-games.
 The CHANGELOG for PRISM itself, on which this is based, is appended below.
 
 -----------------------------------------------------------------------------
-Latest changes (up to a463c8cbb)
+Latest changes (up to ffbdbd0e7)
 -----------------------------------------------------------------------------
 
 * Various bugfixes
-  - MTBDD engine: fix non-termination for A/E properties on SMGs
-  - [[...]] with =? is now an error
 
 * Updated to include the latest changes from PRISM (4.13 and later)
 
