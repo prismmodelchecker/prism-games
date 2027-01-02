@@ -554,8 +554,9 @@ public class PrismParser
 						if (t2.kind == REG_IDENT && t3.kind == DQUOTE && nextToken(t3).kind == COLON) return null;
 					}
 					break;
-				case DLT: case DLBRACKET:
-					// Skip the list of coalitions in <<...>> or [[...]] (separated by colons)
+				case DLT:
+					// Skip the list of coalitions in <<...>> (separated by colons);
+					// for [[...]], it is inside brackets so is skipped anyway
 					while (isCoalitionListToken(nextToken(t).kind)) t = nextToken(t);
 					break;
 				case QMARK:
@@ -582,6 +583,22 @@ public class PrismParser
 	private static boolean isCoalitionListToken(int kind)
 	{
 		return kind == REG_IDENT || kind == REG_INT || kind == TIMES || kind == COMMA || kind == COLON;
+	}
+
+	/**
+	 * Is the next token the start of a time bound for a temporal operator, e.g. "<=5" or "[0,5]"?
+	 * (not "[[", which starts a strategy operator, e.g. "F [[*]] P>0.5 [ ... ]")
+	 */
+	private static boolean isTimeBoundNext()
+	{
+		switch (getToken(1).kind) {
+		case LE: case LT: case GE: case GT: case EQ:
+			return true;
+		case LBRACKET:
+			return getToken(2).kind != LBRACKET;
+		default:
+			return false;
+		}
 	}
 
 	/**
@@ -867,8 +884,7 @@ TOKEN :
 |	< RPARENTH:		")" >
 |	< LBRACKET: 	"[" >
 |	< RBRACKET:		"]" >
-|	< DLBRACKET: 	"[[" >
-|	< DRBRACKET:	"]]" >
+// (there are no tokens for "[[" and "]]", since they can also be separate brackets, e.g. "P>0.5 [ F P>0.5 [ X a ]]")
 |	< LBRACE:		"{" >
 |	< RBRACE:		"}" >
 |	< EQ:			"=" >
@@ -1281,7 +1297,8 @@ Expression Weight(boolean prop, boolean pathprop) throws PrismLangException :
 }
 {
 	{ saved = saveUpdateContext(); inUpdate = false; stopAtPlus = false; }
-	( w = Expression(prop, pathprop) | w = ExpressionInterval(prop, pathprop) )
+	// (a "[" is always an interval here: a strategy operator [[...]] cannot be a weight)
+	( LOOKAHEAD(<LBRACKET>) w = ExpressionInterval(prop, pathprop) | w = Expression(prop, pathprop) )
 	{ restoreUpdateContext(saved); return w; }
 }
 
@@ -1548,8 +1565,9 @@ RewardStruct RewardStruct() throws PrismLangException :
 	// (which would not be allowed to appear here anyway)
 	( LOOKAHEAD(<DQUOTE>) <DQUOTE> name = Identifier() <DQUOTE> { rs.setName(name); } )?
 	// Reward structure items
+	// (a "[" always starts an action; lookahead just stops JavaCC warning about strategy operators [[...]])
 	( { begin2 = getToken(1); synchs = null; }
-	( <LBRACKET> synchs = ActionList() <RBRACKET> )?
+	( LOOKAHEAD(1) <LBRACKET> synchs = ActionList() <RBRACKET> )?
 	guard = Expression(false, false) <COLON> value = ExpressionOrDistribution(false, false) <SEMICOLON>
 	{ rsi = new RewardStructItem(synchs, guard, value); rsi.setPosition(begin2, getToken(0)); rs.addItem(rsi); } )*
 	<ENDREWARDS>
@@ -1843,7 +1861,7 @@ Expression ExpressionTemporalBinary(boolean prop, boolean pathprop) throws Prism
 		( <U> { exprTemp.setOperator(ExpressionTemporal.P_U); }
 		| <W> { exprTemp.setOperator(ExpressionTemporal.P_W); }
 		| <R> { exprTemp.setOperator(ExpressionTemporal.P_R); } )
-		( TimeBound(exprTemp) )?
+		( LOOKAHEAD({ isTimeBoundNext() }) TimeBound(exprTemp) )?
 		// Binary temporal operators are right associative: "a U b U c" = "a U (b U c)"
 		expr = ExpressionTemporalBinary(prop, pathprop)
 		{ exprTemp.setOperand2(expr); exprTemp.setPosition(begin, getToken(0)); ret = exprTemp; }
@@ -1881,7 +1899,7 @@ Expression ExpressionTemporalUnaryOp(boolean prop, boolean pathprop) throws Pris
 	( <X> { exprTemp.setOperator(ExpressionTemporal.P_X); }
 	| <F> { exprTemp.setOperator(ExpressionTemporal.P_F); }
 	| <G> { exprTemp.setOperator(ExpressionTemporal.P_G); } )
-	( TimeBound(exprTemp) )?
+	( LOOKAHEAD({ isTimeBoundNext() }) TimeBound(exprTemp) )?
 	expr = ExpressionTemporalUnary(prop, pathprop)
 	{ exprTemp.setOperand2(expr); exprTemp.setPosition(begin, getToken(0)); return exprTemp; }
 }
@@ -2788,7 +2806,7 @@ Expression ExpressionStrategy(boolean prop, boolean pathprop) throws PrismLangEx
 	(
 	// <<...>> or [[...]]
 	(( begin = <DLT> { ret = new ExpressionStrategy(true); } coalitions = ExpressionStrategyCoalitionList() <DGT> )
-	| (begin = <DLBRACKET> { ret = new ExpressionStrategy(false); } coalitions = ExpressionStrategyCoalitionList() <DRBRACKET> ))
+	| (begin = <LBRACKET> <LBRACKET> { ret = new ExpressionStrategy(false); } coalitions = ExpressionStrategyCoalitionList() <RBRACKET> <RBRACKET> ))
 	{ ret.setCoalitions(coalitions); }
 	// Options in {}
 	(<LBRACE> optionsSpec = ExpressionStrategyOptions() <RBRACE>)?

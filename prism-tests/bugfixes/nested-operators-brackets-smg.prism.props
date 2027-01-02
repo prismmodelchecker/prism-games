@@ -1,0 +1,19 @@
+// <<p1>> P>=1 [ X "b" ] is true just in s=2, and for p2 in s=1 and s=2
+
+// RESULT: 1/2
+<<p1>> Pmax=? [ X <<p1>> P>=1 [ X "b" ]];
+
+// RESULT: 1
+<<p1>> Pmax=? [ X <<p2>> P>=1 [ X "b" ]];
+
+// RESULT: 1/2
+<<p1>> Pmax=? [ X <<p1>> P>=0.5 [ X <<p1>> P>=1 [ X "b" ]]];
+
+// RESULT: true
+<<p1>> P>=0.5 [ F <<p1>> P>=1 [ X "b" ]];
+
+// RESULT: 1/2
+<<p1>> Pmax=? [ F<=1 <<p1>> P>=1 [ X "b" ]];
+
+// RESULT: 1
+<<p1,p2>> Pmax=? [ F[0,2] <<p1>> P>=1 [ X "b" ]];

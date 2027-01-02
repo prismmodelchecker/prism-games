@@ -1,0 +1,15 @@
+// [[p1]] P>=1 [ X "b" ] is true in s=1 and s=2, and for p2 just in s=2
+
+// RESULT: 1
+<<p1>> Pmax=? [ X [[p1]] P>=1 [ X "b" ]];
+
+// RESULT: 1/2
+<<p1>> Pmax=? [ X [[p2]] P>=1 [ X "b" ]];
+
+// The same, straight after an operator where "[" can also start a time bound
+
+// RESULT: 1/2
+<<p1>> Pmax=? [ F [[p2]] P>=1 [ X "b" ]];
+
+// RESULT: 1/2
+<<p1>> Pmax=? [ F<=1 [[p2]] P>=1 [ X "b" ]];

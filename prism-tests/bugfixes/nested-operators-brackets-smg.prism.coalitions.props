@@ -1,0 +1,7 @@
+// Several coalitions (separated by a colon) are not supported, but are not a syntax error
+
+// RESULT: Error:one coalition
+[[p1:p2]] P>=1 [ X "b" ];
+
+// RESULT: Error:one coalition
+<<p1:p2>> P>=1 [ X "b" ];

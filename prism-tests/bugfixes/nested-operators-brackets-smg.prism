@@ -1,0 +1,21 @@
+// For nested properties where several brackets close together ("]]" or "]]]"),
+// which used to give a syntax error, as "]]" was only read as the end of "[[...]]"
+// (version of nested-operators-brackets.prism for games)
+
+smg
+
+player p1 [a] endplayer
+player p2 [b1], [b2] endplayer
+
+module m
+
+	s : [0..2] init 0;
+
+	[a] s=0 -> 0.5:(s'=1) + 0.5:(s'=2);
+	[b1] s=1 -> (s'=1);
+	[b2] s=1 -> (s'=2);
+	[a] s=2 -> true;
+
+endmodule
+
+label "b" = s=2;
