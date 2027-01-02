@@ -157,6 +157,10 @@ public class GamesModelChecker extends NonProbModelChecker
 		// Will we be quantifying universally or existentially over strategies/adversaries?
 		boolean forAll = !expr.isThereExists();
 
+		// Only one coalition is supported
+		if (expr.getNumCoalitions() > 1) {
+			throw new PrismNotSupportedException("The " + expr.getOperatorString() + " operator can only contain one coalition");
+		}
 		// Extract coalition info
 		Coalition coalition = expr.getCoalition();
 		// Deal with the coalition operator here and then remove it

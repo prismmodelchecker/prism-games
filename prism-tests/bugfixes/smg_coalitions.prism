@@ -1,0 +1,19 @@
+// Only one coalition is allowed in <<>> and [[]] for SMGs.
+// The MTBDD engine used to ignore all but the first.
+
+smg
+
+player p1 [a] endplayer
+player p2 [b1], [b2] endplayer
+
+module m
+	s:[0..2] init 0;
+	[a] s=0 -> 0.5:(s'=1) + 0.5:(s'=2);
+	[b1] s=1 -> (s'=1);
+	[b2] s=1 -> (s'=2);
+	[a] s=2 -> true;
+endmodule
+
+rewards "r"
+	s=0 : 1;
+endrewards

@@ -1,0 +1,2 @@
+// RESULT: Error:one coalition
+[[p1:p2]] P>=1 [ X s=2 ];
